@@ -10,6 +10,7 @@
 ключ — в teacher_key.json; оба файла остаются только на этом компьютере.
 """
 import csv
+import hmac
 import io
 import json
 import os
@@ -35,6 +36,7 @@ DOCS_DIR = os.path.join(BASE_DIR, "docs")
 PUBLIC_JSON = os.path.join(DOCS_DIR, "public.json")
 
 DEFAULT_CONFIG = {
+    "seat_signing_key": "",
     "port": 8080,
     # 127.0.0.1 — сервер виден только этому компьютеру (студенты работают через онлайн-форму).
     # "0.0.0.0" — открыть для локальной сети (запасная форма /form), нужен доступ в брандмауэре.
@@ -105,6 +107,9 @@ def load_config():
     cfg = {**DEFAULT_CONFIG, **stored}
     # дописать новые параметры в старый config.json и убрать устаревшие (например, "pairs")
     changed = set(stored) != set(DEFAULT_CONFIG)
+    if not cfg["seat_signing_key"]:
+        cfg["seat_signing_key"] = secrets.token_hex(32)
+        changed = True
     if not cfg.get("topic"):
         cfg["topic"] = "pcmon-" + secrets.token_urlsafe(18).replace("_", "x").replace("-", "y")
         changed = True
@@ -169,10 +174,6 @@ def init_db():
             CREATE TABLE IF NOT EXISTS teacher_sessions (token TEXT PRIMARY KEY);
             """
         )
-        conn.execute(
-            "INSERT OR IGNORE INTO settings(key, value) VALUES ('session_start', ?)",
-            (now(),),
-        )
         cols = {r[1] for r in conn.execute("PRAGMA table_info(registrations)")}
         if "cancelled_at" not in cols:
             conn.execute("ALTER TABLE registrations ADD COLUMN cancelled_at TEXT")
@@ -224,6 +225,11 @@ def form_url():
 
 
 # ---------- приём анкет ----------
+def seat_signature(pc):
+    key = bytes.fromhex(CONFIG["seat_signing_key"])
+    return hmac.digest(key, f"pc-monitor:seat:v1:{pc}".encode("ascii"), "sha256").hex()
+
+
 def save_registration(data, ts, relay_id=None):
     """Проверяет и сохраняет анкету. Возвращает текст ошибки или ''."""
     def clean(key, limit):
@@ -240,6 +246,12 @@ def save_registration(data, ts, relay_id=None):
     errors = []
     if pc not in SEAT_POS:
         errors.append("Не выбрано рабочее место")
+    else:
+        signature = data.get("seat_sig")
+        if (not isinstance(signature, str) or len(signature) != 64
+                or not signature.isascii()
+                or not hmac.compare_digest(signature, seat_signature(pc))):
+            errors.append("Отсканируйте действующий QR-код на рабочем месте")
     if len(fio) < 3:
         errors.append("Укажите ФИО")
     if not grp:
@@ -257,7 +269,9 @@ def save_registration(data, ts, relay_id=None):
         conn.execute(
             "INSERT OR IGNORE INTO registrations(ts, pc, fio, grp, pair, state, comment, relay_id) "
             "VALUES (?,?,?,?,?,?,?,?)", (ts, pc, fio, grp, pair, state, comment, relay_id))
-        conn.execute("DELETE FROM manual_busy WHERE pc=?", (pc,))
+        date, active_pair = sync_manual_marks(conn)
+        if ts[:10] == date and pair == active_pair:
+            conn.execute("DELETE FROM manual_busy WHERE pc=?", (pc,))
     return ""
 
 
@@ -317,6 +331,34 @@ def day_type(date):
     return "mon" if date.weekday() == 0 else "tue_sat"
 
 
+def scheduled_pair(at):
+    clock = at.strftime("%H:%M")
+    schedule = CONFIG["schedule"]
+    periods = schedule["days"][day_type(at)]
+    # Сохраняем одну пару на обе её части, включая перерыв между ними.
+    slots = sorted((parts[0][0], parts[-1][1], pair["id"])
+                   for pair in schedule["pairs"]
+                   if (parts := periods.get(pair["id"])))
+    if not slots:
+        return ""
+    active = [pair for start, end, pair in slots if start <= clock <= end]
+    if active:
+        return active[-1]
+    return next((pair for start, _, pair in slots if start > clock), slots[-1][2])
+
+
+def sync_manual_marks(conn):
+    at = datetime.now()
+    date, pair = at.date().isoformat(), scheduled_pair(at)
+    context = f"{date}/{pair}"
+    stored = conn.execute("SELECT value FROM settings WHERE key='manual_context'").fetchone()
+    if not stored or stored["value"] != context:
+        conn.execute("DELETE FROM manual_busy")
+        conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('manual_context', ?)",
+                     (context,))
+    return date, pair
+
+
 def history(date_str):
     """Регистрации за день, по парам. Отменённые не показываются."""
     try:
@@ -346,12 +388,11 @@ def history(date_str):
 
 
 def board_state():
-    with db() as conn:
-        start = conn.execute(
-            "SELECT value FROM settings WHERE key='session_start'"
-        ).fetchone()["value"]
+    with DB_LOCK, db() as conn:
+        date, pair = sync_manual_marks(conn)
         regs = conn.execute(
-            "SELECT * FROM registrations WHERE ts >= ? AND cancelled_at IS NULL ORDER BY id", (start,)
+            "SELECT * FROM registrations WHERE substr(ts, 1, 10) = ? AND pair = ? "
+            "AND cancelled_at IS NULL ORDER BY id", (date, pair)
         ).fetchall()
         open_problems = conn.execute(
             "SELECT * FROM registrations WHERE state='problem' AND resolved_at IS NULL "
@@ -370,7 +411,9 @@ def board_state():
         if r["pc"] in seats:
             seats[r["pc"]]["problems"].append(r)
     return {
-        "session_start": start,
+        "active_date": date,
+        "active_pair": pair,
+        "active_pair_label": pair_label(pair) if pair else "",
         "seats": list(seats.values()),
         "problems": open_problems,
         "layout": CONFIG["layout"],
@@ -455,6 +498,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, board_state())
         if path == "/api/qrinfo":
             return self.send(200, {"form_url": form_url(), "local_url": base_url() + "/form",
+                                   "signatures": {pc: seat_signature(pc) for pc in SEATS},
                                    "seats": SEAT_POS, "room": CONFIG["room"]})
         if path == "/api/history":
             return self.send(200, history(parse_qs(url.query).get("date", [""])[0]))
@@ -521,13 +565,16 @@ class Handler(BaseHTTPRequestHandler):
                 conn.execute("UPDATE registrations SET cancelled_at=? WHERE id=? AND cancelled_at IS NULL",
                              (now(), int(data.get("id", 0))))
             elif path == "/api/cancel_pc":  # отменить регистрации места на текущей паре
-                start = conn.execute("SELECT value FROM settings WHERE key='session_start'").fetchone()[0]
-                conn.execute("UPDATE registrations SET cancelled_at=? WHERE pc=? AND ts>=? "
-                             "AND cancelled_at IS NULL", (now(), int(data.get("pc", 0)), start))
-            elif path == "/api/new_session":
-                conn.execute("UPDATE settings SET value=? WHERE key='session_start'", (now(),))
-                conn.execute("DELETE FROM manual_busy")
+                date, pair = sync_manual_marks(conn)
+                if data.get("date") != date or data.get("pair") != pair:
+                    return self.send(409, {"error": "Пара сменилась, схема обновляется"})
+                conn.execute("UPDATE registrations SET cancelled_at=? WHERE pc=? "
+                             "AND substr(ts, 1, 10)=? AND pair=? AND cancelled_at IS NULL",
+                             (now(), int(data.get("pc", 0)), date, pair))
             elif path == "/api/toggle_manual":
+                date, pair = sync_manual_marks(conn)
+                if data.get("date") != date or data.get("pair") != pair:
+                    return self.send(409, {"error": "Пара сменилась, схема обновляется"})
                 pc = int(data.get("pc", 0))
                 if conn.execute("SELECT 1 FROM manual_busy WHERE pc=?", (pc,)).fetchone():
                     conn.execute("DELETE FROM manual_busy WHERE pc=?", (pc,))

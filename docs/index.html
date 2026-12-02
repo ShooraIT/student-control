@@ -43,10 +43,7 @@
     <div class="seat" id="seatBox" hidden></div>
 
     <form id="f" novalidate>
-      <div id="pcPick" hidden>
-        <label for="pc">Номер рабочего места</label>
-        <select id="pc" name="pc"></select>
-      </div>
+      <input type="hidden" id="pc" name="pc">
 
       <label for="fio">ФИО студента</label>
       <input id="fio" name="fio" maxlength="100" autocomplete="name" placeholder="Иванов Иван Иванович" required>
@@ -82,7 +79,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const params = new URLSearchParams(location.search);
+const params = new URLSearchParams(location.hash.slice(1));
 const store = { get(k){ try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
 
@@ -110,17 +107,16 @@ let cfg = null;
 fetch("public.json", { cache: "no-store" }).then(r => r.json()).then(c => {
   cfg = c;
   $("room").textContent = cfg.room;
-  const pc = parseInt(params.get("pc"), 10);
+  const pc = Number(params.get("pc"));
   const pos = cfg.seats[pc];
-  if (pos) {
+  if (pos && /^[0-9a-f]{64}$/.test(params.get("sig") || "")) {
     $("seatBox").hidden = false;
     $("seatBox").innerHTML = `<small>Рабочее место · ряд ${pos.row}, ${pos.place}-е от преподавателя</small>№ ${pc}`;
-    $("pc").innerHTML = `<option value="${pc}">${pc}</option>`;
+    $("pc").value = pc;
   } else {
-    $("pcPick").hidden = false;
-    $("pc").innerHTML = `<option value="">— выберите —</option>` +
-      Object.entries(cfg.seats).sort((a, b) => a[0] - b[0]).map(([n, p]) =>
-        `<option value="${n}">№ ${n} (ряд ${p.row}, место ${p.place})</option>`).join("");
+    $("err").textContent = "Отсканируйте новый QR-код на своём рабочем месте.";
+    $("err").hidden = false;
+    $("send").disabled = true;
   }
   const pairs = todayPairs(cfg.schedule);
   $("pair").innerHTML = ["I", "II"].map(sh => `<optgroup label="${sh} смена">` +
@@ -158,7 +154,7 @@ async function sendLocal(fd) {
 
 function validate(fd) {
   const errs = [];
-  if (!fd.pc) errs.push("выберите рабочее место");
+  if (!fd.pc) errs.push("отсканируйте QR-код на рабочем месте");
   if ((fd.fio || "").trim().length < 3) errs.push("укажите ФИО");
   if (!(fd.grp || "").trim()) errs.push("укажите группу");
   if (!fd.state) errs.push("отметьте состояние компьютера");
@@ -178,6 +174,7 @@ document.querySelectorAll('input[name=state]').forEach(r => r.addEventListener("
 $("f").addEventListener("submit", async e => {
   e.preventDefault();
   const fd = Object.fromEntries(new FormData($("f")));
+  fd.seat_sig = params.get("sig");
   $("err").hidden = true;
   const problem = validate(fd);
   if (problem || !cfg) { $("err").textContent = problem || "Форма ещё загружается"; $("err").hidden = false; return; }
@@ -186,8 +183,8 @@ $("f").addEventListener("submit", async e => {
     await (cfg.local ? sendLocal(fd) : sendOnline(fd));
     store.set("fio", fd.fio); store.set("grp", fd.grp);
     $("formCard").hidden = true; $("doneCard").hidden = false;
-    $("doneText").textContent = `Рабочее место № ${fd.pc}, ${$("pair").selectedOptions[0].parentNode.label}, ${$("pair").selectedOptions[0].text.split(" · ")[0]}. ` +
-      (fd.state === "problem" ? "Сообщение о проблеме отправлено преподавателю." : "Хорошей работы!");
+    $("doneCard").querySelector("h1").textContent = cfg.local ? "Вы зарегистрированы" : "Анкета отправлена";
+    $("doneText").textContent = `Рабочее место № ${fd.pc}, ${$("pair").selectedOptions[0].parentNode.label}, ${$("pair").selectedOptions[0].text.split(" · ")[0]}.`;
   } catch (ex) {
     $("err").textContent = ex.message === "Failed to fetch" ? "Нет интернета — проверьте связь и отправьте ещё раз" : ex.message;
     $("err").hidden = false;

@@ -111,7 +111,6 @@
   <button class="btn" id="sound" title="Звуковой сигнал при новой проблеме">🔕 Звук выкл.</button>
   <a class="btn" href="/qr" target="_blank">QR-коды</a>
   <a class="btn" href="/export.csv">Скачать журнал (CSV)</a>
-  <button class="btn primary" id="newSession">Новая пара</button>
 </header>
 <main>
   <div id="alerts"></div>
@@ -191,7 +190,9 @@ function render() {
   $("sReg").textContent = `Зарегистрировано: ${registered} / ${s.seats.length}` + (manual ? ` · без регистрации: ${manual}` : "");
   $("sProb").textContent = s.problems.length ? `⚠️ Проблем: ${s.problems.length}` : "Проблем нет";
   $("sProb").className = "stat" + (s.problems.length ? " bad" : "");
-  $("logTitle").textContent = `Регистрации на текущей паре (с ${dm(s.session_start)})`;
+  $("logTitle").textContent = s.active_pair_label
+    ? `Регистрации · ${s.active_pair_label}`
+    : "На сегодня нет пар";
 
   // уведомления
   const mismatch = s.relay.form_mismatch ? `<div class="alert" style="animation:none;background:#7f1d1d">
@@ -349,7 +350,8 @@ document.addEventListener("click", async e => {
   if (res) return post("/api/resolve", { id: +res.dataset.resolve });
   const cpc = e.target.closest("[data-cancel-pc]");
   if (cpc) {
-    if (confirm(`Отменить регистрацию на месте №${cpc.dataset.cancelPc}?`)) await post("/api/cancel_pc", { pc: +cpc.dataset.cancelPc });
+    const {active_date: date, active_pair: pair} = state;
+    if (confirm(`Отменить регистрацию на месте №${cpc.dataset.cancelPc}?`)) await post("/api/cancel_pc", { pc: +cpc.dataset.cancelPc, date, pair });
     return;
   }
   const c1 = e.target.closest("[data-cancel]");
@@ -369,13 +371,11 @@ document.addEventListener("click", async e => {
     const pc = +seat.dataset.pc;
     if (seat.classList.contains("problem")) {
       if (confirm(`Отметить проблемы на месте №${pc} как решённые?`)) post("/api/resolve_pc", { pc });
-    } else if (seat.dataset.has === "0") post("/api/toggle_manual", { pc });
+    } else if (seat.dataset.has === "0") post("/api/toggle_manual", {
+      pc, date: state.active_date, pair: state.active_pair
+    });
   }
 });
-
-$("newSession").onclick = () => {
-  if (confirm("Начать новую пару? Схема мест очистится (журнал сохранится, нерешённые проблемы останутся).")) post("/api/new_session");
-};
 
 function paintSound() { $("sound").textContent = soundOn ? "🔔 Звук вкл." : "🔕 Звук выкл."; $("sound").classList.toggle("on", soundOn); }
 $("sound").onclick = () => {
