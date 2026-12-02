@@ -151,8 +151,10 @@
       <input type="date" id="hdate">
       <span id="hpairs"></span>
       <a class="btn" id="hcsv" href="#">Скачать CSV</a>
+      <button class="btn" id="hMeshCopy" disabled>Копировать для МЭШ</button>
     </div>
     <div class="days" id="hdays"></div>
+    <p id="hMeshStatus" role="status"></p>
     <div id="hgrid" class="map"></div>
     <h2 id="hlogTitle" style="margin-top:18px"></h2>
     <div id="hlog"></div>
@@ -368,7 +370,26 @@ function renderHistory() {
   $("hlogTitle").textContent = `${fmtDate(h.date)} · ${p ? p.label + (p.time ? " (" + p.time + ")" : "") : "весь день"} · занято мест: ${busy} из ${seats.length}`;
   $("hlog").innerHTML = logHTML(regs.slice().reverse(), "В эту пару никто не регистрировался.");
   $("hcsv").href = `/export.csv?date=${h.date}` + (hPair ? `&pair=${encodeURIComponent(hPair)}` : "");
+  $("hMeshCopy").disabled = !p?.time || !regs.length;
+  $("hMeshStatus").textContent = "";
 }
+
+$("hMeshCopy").onclick = async () => {
+  const pair = hist.pairs.find(item => item.id === hPair);
+  if (!pair?.time) return;
+  const rows = hist.regs.filter(row => String(row.pair) === hPair)
+    .map(row => ({ name: row.fio, group: row.grp }));
+  if (!rows.length) return;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify({
+      type: "pc-monitor-attendance-v1", date: hist.date,
+      label: pair.label, time: pair.time, rows
+    }));
+    $("hMeshStatus").textContent = "Скопировано. Вставьте данные во вкладку «Посещаемость» помощника МЭШ.";
+  } catch {
+    $("hMeshStatus").textContent = "Не удалось скопировать. Откройте панель по адресу localhost и повторите.";
+  }
+};
 
 $("hdate").addEventListener("change", () => $("hdate").value && loadHistory($("hdate").value));
 
