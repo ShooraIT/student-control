@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Рабочие места — преподаватель</title>
 <style>
-  :root { --bg:#eef1f6; --card:#fff; --text:#1c2330; --muted:#677185; --line:#d8dde7;
-          --accent:#2563eb; --ok:#16a34a; --okbg:#dcfce7; --warn:#b45309; --warnbg:#fef3c7;
-          --bad:#dc2626; --badbg:#fee2e2; --free:#f8fafc; }
+  :root { --bg:#f8ebe0; --card:#fff; --text:#1d1f27; --muted:#66564e; --line:#ddc8b8;
+          --accent:#f1a627; --ok:#2e7d4f; --okbg:#e4f0e8; --warn:#744400; --warnbg:#ffebc3;
+          --bad:#cb563d; --badbg:#fce4db; --free:#fff8f2; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text);
          font:15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -19,7 +19,7 @@
   .spacer { flex:1; }
   .btn { font:inherit; padding:8px 14px; border-radius:10px; border:1px solid var(--line);
          background:#fff; cursor:pointer; text-decoration:none; color:inherit; }
-  .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .btn.primary { background:var(--accent); color:var(--text); border-color:var(--accent); }
   .btn.on { background:var(--okbg); border-color:var(--ok); }
   .conn { font-size:13px; color:var(--muted); }
   .conn.lost { color:var(--bad); font-weight:700; }
@@ -29,22 +29,21 @@
   #alerts { margin-bottom:16px; }
   .alert { display:flex; gap:14px; align-items:center; padding:14px 18px; margin-bottom:8px;
            background:var(--bad); color:#fff; border-radius:14px; animation:flash 1.2s infinite;
-           box-shadow:0 6px 20px rgba(220,38,38,.35); }
+           box-shadow:0 6px 20px rgba(203,86,61,.35); }
   .alert .n { font-size:30px; font-weight:800; min-width:70px; text-align:center;
               background:rgba(255,255,255,.18); border-radius:10px; padding:4px 8px; }
   .alert .body { flex:1; }
   .alert .who { font-size:13px; opacity:.9; }
   .alert .what { font-size:18px; font-weight:700; }
-  .alert .btn { background:#fff; color:var(--bad); border:0; font-weight:700; }
-  @keyframes flash { 50% { background:#991b1b; } }
+  .alert .btn { background:#fff; color:#8a3123; border:0; font-weight:700; }
 
   /* схема аудитории */
   .map { display:grid; gap:8px; max-width:1100px; margin:0 auto; }
-  .desk { grid-row:1; padding:10px; text-align:center; font-weight:700; color:#fff; background:#475569;
+  .desk { grid-row:1; padding:10px; text-align:center; font-weight:700; color:#fff; background:#1d1f27;
           border-radius:12px; margin-bottom:6px; }
   .rowlabel { text-align:center; font-size:12px; font-weight:700; color:var(--muted);
               text-transform:uppercase; letter-spacing:.05em; }
-  .aisle { border-radius:8px; background:repeating-linear-gradient(180deg, transparent 0 10px, #dbe1ea 10px 20px);
+  .aisle { border-radius:8px; background:repeating-linear-gradient(180deg, transparent 0 10px, #e1cabc 10px 20px);
            width:4px; justify-self:center; }
   .seat { position:relative; min-height:68px; padding:6px 10px; border-radius:12px; cursor:pointer;
           background:var(--free); border:2px dashed var(--line); user-select:none; overflow:hidden; }
@@ -58,7 +57,7 @@
                 display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .seat.ok { background:var(--okbg); border:2px solid var(--ok); }
   .seat.ok .num, .seat.ok .st { color:var(--ok); }
-  .seat.manual { background:var(--warnbg); border:2px solid #f59e0b; }
+  .seat.manual { background:var(--warnbg); border:2px solid #f1a627; }
   .seat.manual .num, .seat.manual .st { color:var(--warn); }
   .seat.problem { background:var(--badbg); border:3px solid var(--bad); animation:pulse 1.2s infinite; }
   .seat.problem .num, .seat.problem .st { color:var(--bad); }
@@ -75,19 +74,19 @@
   .hbar input[type=date] { font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:10px; }
   .chip { font:inherit; font-size:13px; padding:6px 10px; border-radius:999px; border:1px solid var(--line);
           background:#fff; cursor:pointer; margin:2px 0; }
-  .chip.active { background:var(--accent); color:#fff; border-color:var(--accent); }
-  .chip.empty { color:#9aa3b5; }
+  .chip.active { background:var(--accent); color:var(--text); border-color:var(--accent); }
+  .chip.empty { color:#736055; }
   .chip b { margin-left:4px; }
   .days { font-size:13px; color:var(--muted); margin-bottom:14px; }
   .days .chip { padding:3px 8px; font-size:12px; }
   #log, #hlog { overflow-x:auto; }
   td .rm { font:inherit; font-size:12px; padding:3px 8px; border-radius:8px; border:1px solid var(--line);
-           background:#fff; color:var(--bad); cursor:pointer; }
+           background:#fff; color:#8a3123; cursor:pointer; }
   @media (max-width:700px) {
     .map { gap:5px; } .seat { padding:4px 6px; min-height:56px; }
     .seat .st, .seat .meta { display:none; } .seat .fio { font-size:12px; }
   }
-  @keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(220,38,38,.6); } 50% { box-shadow:0 0 0 8px rgba(220,38,38,0); } }
+  @keyframes pulse { 0%,100% { box-shadow:0 0 0 0 rgba(203,86,61,.6); } 50% { box-shadow:0 0 0 8px rgba(203,86,61,0); } }
 
   .legend { display:flex; flex-wrap:wrap; gap:14px; margin:14px 0 22px; color:var(--muted); font-size:13px; }
   .legend i { display:inline-block; width:14px; height:14px; border-radius:4px; vertical-align:-2px; margin-right:6px; }
@@ -95,10 +94,26 @@
   h2 { font-size:16px; margin:0 0 8px; }
   table { width:100%; border-collapse:collapse; background:var(--card); border-radius:12px; overflow:hidden; }
   th, td { padding:8px 10px; text-align:left; border-bottom:1px solid var(--line); font-size:14px; vertical-align:top; }
-  th { background:#f8fafc; color:var(--muted); font-weight:600; }
-  tr.p td { background:#fff5f5; }
+  th { background:#fff8f2; color:var(--muted); font-weight:600; }
+  tr.p td { background:#fff1e9; }
   .empty { color:var(--muted); padding:16px; background:var(--card); border-radius:12px; }
   @media (max-width:700px) { main, header { padding-left:12px; padding-right:12px; } }
+
+  header { border-top:5px solid #e87a55; }
+  .seat.problem .st, .seat.problem .num, .seat.problem .prob { color:#8a3123; }
+  .alert, .stat.bad { background:#a23c29; border-color:#cb563d; }
+  @keyframes flash { 50% { background:#783124; } }
+  :focus-visible { outline:2px solid #a23c29; outline-offset:3px; }
+  #registerDialog { width:min(420px, calc(100vw - 48px)); box-sizing:border-box; max-height:90vh;
+    background:#fff8f2; color:var(--text); border:1px solid var(--line); border-top:5px solid #e87a55;
+    border-radius:14px; padding:20px; }
+  #registerDialog::backdrop { background:rgba(29,31,39,.55); }
+  #registerDialog h2 { margin:0 0 14px; }
+  #registerDialog label { display:grid; gap:5px; font-weight:600; }
+  #registerDialog input, #registerDialog textarea, #registerDialog select { width:100%; box-sizing:border-box;
+    font:inherit; border:1px solid var(--line); border-radius:8px; padding:8px; background:#fff; }
+  #registerDialog button { margin:3px 0; }
+  #registerError { color:#8a3123; }
 </style>
 </head>
 <body>
@@ -121,11 +136,11 @@
   <section id="live">
   <div id="grid" class="map"></div>
   <div class="legend">
-    <span><i style="background:var(--free);border:1px dashed #aab"></i>Свободно</span>
+    <span><i style="background:var(--free);border:1px dashed #a68c7c"></i>Свободно</span>
     <span><i style="background:var(--okbg);border:1px solid var(--ok)"></i>Зарегистрирован</span>
-    <span><i style="background:var(--warnbg);border:1px solid #f59e0b"></i>Занято, но нет регистрации (отмечено вами)</span>
+    <span><i style="background:var(--warnbg);border:1px solid #f1a627"></i>Занято, но нет регистрации (отмечено вами)</span>
     <span><i style="background:var(--badbg);border:1px solid var(--bad)"></i>Проблема с компьютером</span>
-    <span>Клик по свободному месту — отметить «занято без регистрации».</span>
+    <span>Нажмите на свободное место, чтобы зарегистрировать студента или отметить место занятым.</span>
   </div>
   <h2 id="logTitle">Регистрации на текущей паре</h2>
   <div id="log"></div>
@@ -143,6 +158,25 @@
     <div id="hlog"></div>
   </section>
 </main>
+<dialog id="registerDialog">
+  <form id="teacherRegistration">
+    <h2 id="registerTitle">Регистрация студента</h2>
+    <p><label>ФИО студента <input name="fio" required minlength="3" maxlength="100" autocomplete="off"></label></p>
+    <p><label>Группа <input name="grp" required maxlength="30" autocomplete="off"></label></p>
+    <p><label>Состояние компьютера
+      <select name="state" required>
+        <option value="">Выберите состояние</option>
+        <option value="ok">Всё в порядке</option>
+        <option value="problem">Есть проблема</option>
+      </select>
+    </label></p>
+    <p><label>Комментарий <textarea name="comment" maxlength="300" placeholder="Если компьютер не включали, укажите это здесь"></textarea></label></p>
+    <p id="registerError" role="alert" hidden></p>
+    <button class="btn primary" type="submit">Зарегистрировать</button>
+    <button class="btn" type="button" id="markBusy">Занято без регистрации</button>
+    <button class="btn" type="button" id="closeRegister">Закрыть</button>
+  </form>
+</dialog>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -185,8 +219,8 @@ function setTitle(nProblems) {
 function render() {
   const s = state;
   $("room").textContent = s.room;
-  const registered = s.seats.filter(x => x.regs.length).length;
-  const manual = s.seats.filter(x => !x.regs.length && x.manual).length;
+  const registered = s.seats.filter(x => x.regs.some(r => !r.left_at)).length;
+  const manual = s.seats.filter(x => !x.regs.some(r => !r.left_at) && x.manual).length;
   $("sReg").textContent = `Зарегистрировано: ${registered} / ${s.seats.length}` + (manual ? ` · без регистрации: ${manual}` : "");
   $("sProb").textContent = s.problems.length ? `⚠️ Проблем: ${s.problems.length}` : "Проблем нет";
   $("sProb").className = "stat" + (s.problems.length ? " bad" : "");
@@ -195,7 +229,7 @@ function render() {
     : "На сегодня нет пар";
 
   // уведомления
-  const mismatch = s.relay.form_mismatch ? `<div class="alert" style="animation:none;background:#7f1d1d">
+  const mismatch = s.relay.form_mismatch ? `<div class="alert" style="animation:none;background:#8a3123">
       <div class="n">⛔</div><div class="body">
       <div class="what">Онлайн-форма настроена на другой компьютер — анкеты студентов сюда не придут</div>
       <div class="who">Скопируйте в папку программы teacher_key.json и config.json с компьютера, где настраивалась форма, и перезапустите start.bat.</div>
@@ -204,7 +238,7 @@ function render() {
     <div class="alert">
       <div class="n">№${p.pc}</div>
       <div class="body">
-        <div class="what">${esc(p.comment || "Проблема с компьютером")}</div>
+        <div class="what">${esc(problemText(p))}</div>
         <div class="who">${esc(p.fio)}, ${esc(p.grp)} · ${esc(p.pair_label)} · ${dm(p.ts)}</div>
       </div>
       <button class="btn" data-resolve="${p.id}">Решено</button>
@@ -212,7 +246,13 @@ function render() {
 
   drawMap($("grid"), s.layout, s.seats, { live: true });
   const regs = s.seats.flatMap(x => x.regs).sort((a, b) => b.id - a.id);
-  $("log").innerHTML = logHTML(regs, "Пока никто не зарегистрировался.");
+  $("log").innerHTML = logHTML(regs, "Пока никто не зарегистрировался.", true);
+}
+
+function problemText(r) {
+  return [r.state === "problem" ? r.comment : "",
+    r.leave_state === "problem" ? "При уходе: " + r.leave_comment : ""]
+    .filter(Boolean).join(" · ") || "Проблема с компьютером";
 }
 
 // Схема аудитории: стол преподавателя сверху, ряды — вертикальные колонки, между ними проходы.
@@ -232,8 +272,9 @@ function drawMap(el, L, seats, { live }) {
   L.rows.forEach((_, i) => html += `<div class="rowlabel" style="grid-column:${colOf[i + 1]};grid-row:2">Ряд ${i + 1}</div>`);
 
   html += seats.map(seat => {
-    const last = seat.regs[seat.regs.length - 1];
-    const others = new Set(seat.regs.map(r => r.fio.toLowerCase())).size - 1;
+    const present = live ? seat.regs.filter(r => !r.left_at) : seat.regs;
+    const last = present[present.length - 1];
+    const others = new Set(present.map(r => r.fio.toLowerCase())).size - 1;
     let cls = "", st = "Свободно", inner = "";
     if (last) {
       cls = "ok"; st = "Зарегистрирован";
@@ -242,11 +283,13 @@ function drawMap(el, L, seats, { live }) {
     } else if (seat.manual) {
       cls = "manual"; st = "Нет регистрации";
       inner = `<div class="meta">Занято, студент не отметился</div>`;
+    } else if (live && seat.regs.length) {
+      st = "Освобождено";
     }
     if (seat.problems.length) {
       const p = seat.problems[seat.problems.length - 1];
-      cls = "problem"; st = p.resolved_at ? "Была проблема" : "Проблема";
-      inner += `<div class="prob">⚠️ ${esc(p.comment)}</div>`;
+      cls = "problem"; st = p.resolved_at ? "Была проблема" : (st === "Освобождено" ? "Свободно · проблема" : "Проблема");
+      inner += `<div class="prob">⚠️ ${esc(problemText(p))}</div>`;
     }
     const tip = `Ряд ${seat.row}, место ${seat.place}\n` +
       seat.regs.map(r => `${hm(r.ts)} ${r.fio} (${r.grp}) — ${r.state === "ok" ? "исправен" : "проблема: " + r.comment}`).join("\n");
@@ -259,14 +302,25 @@ function drawMap(el, L, seats, { live }) {
   el.innerHTML = html;
 }
 
-function logHTML(regs, emptyText) {
+const leaveLabels = {
+  ok: "Всё в порядке",
+  not_used: "Не включал(а), видимых проблем нет",
+  problem: "Есть проблема",
+  teacher: "Освободил преподаватель",
+  pair_end: "Пара закончилась"
+};
+
+function logHTML(regs, emptyText, live = false) {
   return regs.length ? `<table>
-    <tr><th>Время</th><th>Место</th><th>ФИО</th><th>Группа</th><th>Пара</th><th>Состояние</th><th>Комментарий</th><th></th></tr>
-    ${regs.map(r => `<tr class="${r.state === "problem" ? "p" : ""}">
-      <td>${hm(r.ts)}</td><td>${r.pc}</td><td>${esc(r.fio)}</td><td>${esc(r.grp)}</td><td>${esc(r.pair_label)}</td>
+    <tr><th>Вход</th><th>Место</th><th>ФИО</th><th>Группа</th><th>Пара</th><th>Состояние</th><th>Комментарий</th><th>Уход</th><th></th></tr>
+    ${regs.map(r => `<tr class="${r.state === "problem" || r.leave_state === "problem" ? "p" : ""}">
+      <td>${hm(r.ts)}${r.expires_at ? " · вручную" : ""}</td><td>${r.pc}</td><td>${esc(r.fio)}</td><td>${esc(r.grp)}</td><td>${esc(r.pair_label)}</td>
       <td>${r.state === "ok" ? "✅ Исправен" : (r.resolved_at ? "☑️ Проблема (решена)" : "⚠️ Проблема")}</td>
       <td>${esc(r.comment)}</td>
-      <td><button class="rm" data-cancel="${r.id}" title="Отменить регистрацию">Отменить</button></td></tr>`).join("")}</table>`
+      <td>${r.left_at ? dm(r.left_at) + " · " + esc(leaveLabels[r.leave_state]) +
+        (r.leave_comment ? " · " + esc(r.leave_comment) : "") : "—"}</td>
+      <td>${live && !r.left_at ? `<button class="rm" data-release="${r.id}">Освободить место</button> ` : ""}
+      <button class="rm" data-cancel="${r.id}" title="Отменить регистрацию">Отменить</button></td></tr>`).join("")}</table>`
     : `<div class="empty">${emptyText}</div>`;
 }
 
@@ -306,7 +360,7 @@ function renderHistory() {
   const regs = h.regs.filter(r => hPair === "" || String(r.pair) === hPair);
   const seats = h.seats.map(s => {
     const own = regs.filter(r => r.pc === s.pc);
-    return { ...s, regs: own, problems: own.filter(r => r.state === "problem"), manual: false };
+    return { ...s, regs: own, problems: own.filter(r => r.state === "problem" || r.leave_state === "problem"), manual: false };
   });
   drawMap($("hgrid"), h.layout, seats, { live: false });
   const p = h.pairs.find(x => x.id === hPair);
@@ -346,6 +400,13 @@ async function load() {
 }
 
 document.addEventListener("click", async e => {
+  const release = e.target.closest("[data-release]");
+  if (release) {
+    if (confirm("Отметить, что студент освободил место?")) {
+      await post("/api/release", { id: +release.dataset.release });
+    }
+    return;
+  }
   const res = e.target.closest("[data-resolve]");
   if (res) return post("/api/resolve", { id: +res.dataset.resolve });
   const cpc = e.target.closest("[data-cancel-pc]");
@@ -369,13 +430,57 @@ document.addEventListener("click", async e => {
   const seat = e.target.closest(".seat");
   if (seat && seat.dataset.live === "1") {
     const pc = +seat.dataset.pc;
-    if (seat.classList.contains("problem")) {
+    if (seat.dataset.has === "0" && state.active_pair) {
+      openRegistration(pc, state.seats.find(seat => seat.pc === pc).manual);
+    } else if (seat.classList.contains("problem")) {
       if (confirm(`Отметить проблемы на месте №${pc} как решённые?`)) post("/api/resolve_pc", { pc });
-    } else if (seat.dataset.has === "0") post("/api/toggle_manual", {
-      pc, date: state.active_date, pair: state.active_pair
-    });
+    }
   }
 });
+
+let registrationSeat;
+const registerForm = $("teacherRegistration");
+
+function openRegistration(pc, manual) {
+  registrationSeat = { pc, date: state.active_date, pair: state.active_pair };
+  registerForm.reset();
+  registerForm.elements.comment.required = false;
+  $("registerError").hidden = true;
+  $("registerTitle").textContent = `Место №${pc} · ${state.active_pair_label}`;
+  $("markBusy").textContent = manual ? "Снять отметку «Занято»" : "Занято без регистрации";
+  $("registerDialog").showModal();
+}
+
+$("closeRegister").onclick = () => $("registerDialog").close();
+registerForm.elements.state.onchange = () => {
+  registerForm.elements.comment.required = registerForm.elements.state.value === "problem";
+};
+
+async function saveSeatAction(path, data) {
+  const buttons = [...registerForm.querySelectorAll("button")];
+  buttons.forEach(button => button.disabled = true);
+  $("registerError").hidden = true;
+  try {
+    const response = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+    });
+    if (response.status === 401) { location.href = "/login"; return; }
+    if (!response.ok) throw new Error((await response.json()).error || "Не удалось сохранить отметку");
+    $("registerDialog").close();
+    await load();
+  } catch (error) {
+    $("registerError").textContent = error.message;
+    $("registerError").hidden = false;
+  } finally {
+    buttons.forEach(button => button.disabled = false);
+  }
+}
+
+registerForm.onsubmit = event => {
+  event.preventDefault();
+  saveSeatAction("/api/teacher/register", { ...Object.fromEntries(new FormData(registerForm)), ...registrationSeat });
+};
+$("markBusy").onclick = () => saveSeatAction("/api/toggle_manual", registrationSeat);
 
 function paintSound() { $("sound").textContent = soundOn ? "🔔 Звук вкл." : "🔕 Звук выкл."; $("sound").classList.toggle("on", soundOn); }
 $("sound").onclick = () => {

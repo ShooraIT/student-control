@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Регистрация на рабочем месте</title>
 <style>
-  :root { --bg:#f3f5f9; --card:#fff; --text:#1c2330; --muted:#677185; --line:#d8dde7;
-          --accent:#2563eb; --ok:#16a34a; --bad:#dc2626; }
+  :root { --bg:#f8ebe0; --card:#fff; --text:#1d1f27; --muted:#66564e; --line:#ddc8b8;
+          --accent:#f1a627; --ok:#2e7d4f; --bad:#a23c29; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text);
          font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -23,9 +23,9 @@
   .states input { display:none; }
   .states label { margin:0; padding:14px 10px; text-align:center; border:2px solid var(--line);
          border-radius:12px; cursor:pointer; font-weight:600; }
-  #st-ok:checked + label { border-color:var(--ok); background:#ecfdf3; color:var(--ok); }
-  #st-problem:checked + label { border-color:var(--bad); background:#fef2f2; color:var(--bad); }
-  button { width:100%; margin-top:20px; padding:14px; font:inherit; font-weight:700; color:#fff;
+  #st-ok:checked + label { border-color:var(--ok); background:#e4f0e8; color:var(--ok); }
+  #st-problem:checked + label { border-color:var(--bad); background:#fce4db; color:var(--bad); }
+  button { width:100%; margin-top:20px; padding:14px; font:inherit; font-weight:700; color:var(--text);
          background:var(--accent); border:0; border-radius:12px; cursor:pointer; }
   button:disabled { opacity:.6; }
   .err { color:var(--bad); margin-top:12px; }
@@ -33,6 +33,10 @@
   .done { text-align:center; padding:30px 10px; }
   .done .big { font-size:60px; }
   [hidden] { display:none !important; }
+
+  .card { border-top:4px solid #e87a55; }
+  :focus-visible { outline:2px solid #a23c29; outline-offset:3px; }
+  #leaveForm { text-align:left; }
 </style>
 </head>
 <body>
@@ -74,12 +78,33 @@
     <div class="big">✅</div>
     <h1>Вы зарегистрированы</h1>
     <p class="hint" id="doneText"></p>
+    <p class="hint" id="leaveHint">Оставьте вкладку открытой, чтобы отметиться при уходе.</p>
+    <button id="showLeave" type="button">Покинуть место</button>
+    <form id="leaveForm" hidden>
+      <label for="leaveState">В каком состоянии оставляете рабочее место?</label>
+      <select id="leaveState" name="state" required>
+        <option value="">Выберите состояние</option>
+        <option value="ok">Всё в порядке</option>
+        <option value="not_used">Компьютер не включал(а), видимых проблем нет</option>
+        <option value="problem">Есть проблема</option>
+      </select>
+      <div id="leaveProblem" hidden>
+        <label for="leaveComment">Что не так?</label>
+        <textarea id="leaveComment" name="comment" maxlength="300"></textarea>
+      </div>
+      <button id="sendLeave" type="submit">Подтвердить уход</button>
+      <div class="err" id="leaveError" role="alert" hidden></div>
+    </form>
   </div>
 </main>
 
 <script>
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.hash.slice(1));
+window.addEventListener("hashchange", () => location.reload());
+const visitKey = "pc-monitor:visit:" + location.hash;
+let visit = null;
+let registrationToken = null;
 const store = { get(k){ try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
 
@@ -124,6 +149,7 @@ fetch("public.json", { cache: "no-store" }).then(r => r.json()).then(c => {
       `<option value="${p.id}">${p.name} · ${p.periods.map(t => t.join("–")).join(", ")}</option>`).join("") +
     `</optgroup>`).join("");
   $("pair").value = currentPair(pairs);
+  if (visit && $("pc").value) showVisit();
 }).catch(() => { $("err").textContent = "Не удалось загрузить форму, обновите страницу"; $("err").hidden = false; });
 
 // Шифрование анкеты открытым ключом преподавателя (RSA-OAEP, SHA-256), блоками по 190 байт.
@@ -145,12 +171,61 @@ async function sendOnline(fd) {
   if (!r.ok) throw new Error(r.status === 429 ? "Слишком много отправок, попробуйте через минуту" : "Ошибка отправки");
 }
 
-async function sendLocal(fd) {
-  const r = await fetch("/api/register", { method: "POST",
+async function sendLocal(fd, path = "/api/register") {
+  const r = await fetch(path, { method: "POST",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify(fd) });
   const res = await r.json();
   if (!r.ok) throw new Error(res.error || "Ошибка отправки");
 }
+
+function showVisit() {
+  $("formCard").hidden = true;
+  $("doneCard").hidden = false;
+  $("doneCard").querySelector("h1").textContent = cfg.local ? "Вы зарегистрированы" : "Анкета отправлена";
+  $("doneText").textContent = visit.label;
+}
+
+try {
+  visit = JSON.parse(sessionStorage.getItem(visitKey));
+} catch (e) {}
+
+$("showLeave").onclick = () => {
+  $("showLeave").hidden = true;
+  $("leaveForm").hidden = false;
+  $("leaveState").focus();
+};
+
+$("leaveState").onchange = () => {
+  const hasProblem = $("leaveState").value === "problem";
+  $("leaveProblem").hidden = !hasProblem;
+  $("leaveComment").required = hasProblem;
+};
+
+$("leaveForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!visit || !cfg) return;
+  const state = $("leaveState").value;
+  const comment = state === "problem" ? $("leaveComment").value.trim() : "";
+  if (state === "problem" && !comment) {
+    $("leaveError").textContent = "Опишите проблему в комментарии.";
+    $("leaveError").hidden = false;
+    return;
+  }
+  $("leaveError").hidden = true;
+  $("sendLeave").disabled = true;
+  const payload = { action: "leave", leave_token: visit.token, state, comment };
+  try {
+    await (cfg.local ? sendLocal(payload, "/api/leave") : sendOnline(payload));
+    try { sessionStorage.removeItem(visitKey); } catch (e) {}
+    visit = null;
+    $("leaveForm").hidden = true;
+    $("leaveHint").hidden = true;
+    $("doneCard").querySelector("h1").textContent = cfg.local ? "Место освобождено" : "Отметка об уходе отправлена";
+  } catch (ex) {
+    $("leaveError").textContent = ex.message === "Failed to fetch" ? "Проверьте связь и повторите отправку." : ex.message;
+    $("leaveError").hidden = false;
+  } finally { $("sendLeave").disabled = false; }
+});
 
 function validate(fd) {
   const errs = [];
@@ -180,11 +255,15 @@ $("f").addEventListener("submit", async e => {
   if (problem || !cfg) { $("err").textContent = problem || "Форма ещё загружается"; $("err").hidden = false; return; }
   $("send").disabled = true;
   try {
+    registrationToken ??= Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, "0")).join("");
+    fd.leave_token = registrationToken;
     await (cfg.local ? sendLocal(fd) : sendOnline(fd));
     store.set("fio", fd.fio); store.set("grp", fd.grp);
-    $("formCard").hidden = true; $("doneCard").hidden = false;
-    $("doneCard").querySelector("h1").textContent = cfg.local ? "Вы зарегистрированы" : "Анкета отправлена";
-    $("doneText").textContent = `Рабочее место № ${fd.pc}, ${$("pair").selectedOptions[0].parentNode.label}, ${$("pair").selectedOptions[0].text.split(" · ")[0]}.`;
+    const selected = $("pair").selectedOptions[0];
+    visit = { token: registrationToken, label: `Рабочее место № ${fd.pc}, ${selected.parentNode.label}, ${selected.text.split(" · ")[0]}.` };
+    try { sessionStorage.setItem(visitKey, JSON.stringify(visit)); } catch (e) {}
+    showVisit();
   } catch (ex) {
     $("err").textContent = ex.message === "Failed to fetch" ? "Нет интернета — проверьте связь и отправьте ещё раз" : ex.message;
     $("err").hidden = false;

@@ -10,6 +10,7 @@
 ключ — в teacher_key.json; оба файла остаются только на этом компьютере.
 """
 import csv
+import hashlib
 import hmac
 import io
 import json
@@ -167,7 +168,15 @@ def init_db():
                 comment TEXT NOT NULL DEFAULT '',
                 resolved_at TEXT,             -- когда преподаватель закрыл проблему
                 relay_id TEXT UNIQUE,         -- id сообщения ретранслятора (защита от дублей)
-                cancelled_at TEXT             -- регистрацию отменил преподаватель
+                cancelled_at TEXT,            -- регистрацию отменил преподаватель
+                left_at TEXT,
+                leave_state TEXT,
+                leave_comment TEXT NOT NULL DEFAULT '',
+                expires_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS departure_keys (
+                digest TEXT PRIMARY KEY,
+                registration_id INTEGER NOT NULL REFERENCES registrations(id)
             );
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
             CREATE TABLE IF NOT EXISTS manual_busy (pc INTEGER PRIMARY KEY);
@@ -177,6 +186,10 @@ def init_db():
         cols = {r[1] for r in conn.execute("PRAGMA table_info(registrations)")}
         if "cancelled_at" not in cols:
             conn.execute("ALTER TABLE registrations ADD COLUMN cancelled_at TEXT")
+        for name, definition in (("left_at", "TEXT"), ("leave_state", "TEXT"),
+                                 ("leave_comment", "TEXT NOT NULL DEFAULT ''"), ("expires_at", "TEXT")):
+            if name not in cols:
+                conn.execute(f"ALTER TABLE registrations ADD COLUMN {name} {definition}")
         if "relay_id" not in cols:
             conn.execute("ALTER TABLE registrations ADD COLUMN relay_id TEXT")
             conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_relay ON registrations(relay_id)")
@@ -230,7 +243,23 @@ def seat_signature(pc):
     return hmac.digest(key, f"pc-monitor:seat:v1:{pc}".encode("ascii"), "sha256").hex()
 
 
-def save_registration(data, ts, relay_id=None):
+LEAVE_LABELS = {
+    "ok": "Всё в порядке",
+    "not_used": "Не включал(а), видимых проблем нет",
+    "problem": "Есть проблема",
+    "teacher": "Освободил преподаватель",
+    "pair_end": "Пара закончилась",
+}
+
+
+def departure_digest(token):
+    if (not isinstance(token, str) or len(token) != 32
+            or any(char not in "0123456789abcdef" for char in token)):
+        return None
+    return hashlib.sha256(token.encode("ascii")).hexdigest()
+
+
+def save_registration(data, ts, relay_id=None, *, by_teacher=False):
     """Проверяет и сохраняет анкету. Возвращает текст ошибки или ''."""
     def clean(key, limit):
         return " ".join(str(data.get(key, "")).split())[:limit]
@@ -242,11 +271,15 @@ def save_registration(data, ts, relay_id=None):
     except (TypeError, ValueError):
         pc = 0
     pair = str(data.get("pair", ""))
+    token = data.get("leave_token")
+    digest = departure_digest(token)
 
     errors = []
+    if token is not None and digest is None:
+        errors.append("Обновите форму регистрации")
     if pc not in SEAT_POS:
         errors.append("Не выбрано рабочее место")
-    else:
+    elif not by_teacher:
         signature = data.get("seat_sig")
         if (not isinstance(signature, str) or len(signature) != 64
                 or not signature.isascii()
@@ -266,12 +299,56 @@ def save_registration(data, ts, relay_id=None):
         return "; ".join(errors)
 
     with DB_LOCK, db() as conn:
-        conn.execute(
-            "INSERT OR IGNORE INTO registrations(ts, pc, fio, grp, pair, state, comment, relay_id) "
-            "VALUES (?,?,?,?,?,?,?,?)", (ts, pc, fio, grp, pair, state, comment, relay_id))
         date, active_pair = sync_manual_marks(conn)
+        expires_at = None
+        if by_teacher:
+            if data.get("date") != date or pair != active_pair:
+                return "Пара сменилась. Выберите место ещё раз."
+            at = datetime.fromisoformat(ts)
+            periods = CONFIG["schedule"]["days"][day_type(at)][pair]
+            expires_at = f"{date} {periods[-1][1]}:00"
+            if now() >= expires_at:
+                return "Пара уже закончилась."
+            occupied = conn.execute(
+                "SELECT 1 FROM registrations WHERE pc=? AND pair=? AND substr(ts, 1, 10)=? "
+                "AND left_at IS NULL AND cancelled_at IS NULL", (pc, pair, date)).fetchone()
+            if occupied:
+                return "На этом месте уже есть действующая регистрация."
+        if digest and conn.execute("SELECT 1 FROM departure_keys WHERE digest=?", (digest,)).fetchone():
+            return ""
+        inserted = conn.execute(
+            "INSERT OR IGNORE INTO registrations(ts, pc, fio, grp, pair, state, comment, relay_id, expires_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?)", (ts, pc, fio, grp, pair, state, comment, relay_id, expires_at))
+        if not inserted.rowcount:
+            return ""
+        if digest and not by_teacher:
+            conn.execute("INSERT INTO departure_keys(digest, registration_id) VALUES (?,?)",
+                         (digest, inserted.lastrowid))
         if ts[:10] == date and pair == active_pair:
             conn.execute("DELETE FROM manual_busy WHERE pc=?", (pc,))
+    return ""
+
+
+def save_departure(data, ts):
+    digest = departure_digest(data.get("leave_token"))
+    state = data.get("state")
+    comment = " ".join(str(data.get("comment", "")).split())[:300] if state == "problem" else ""
+    if digest is None or state not in ("ok", "not_used", "problem"):
+        return "Не удалось подтвердить уход с места"
+    if state == "problem" and not comment:
+        return "Опишите проблему в комментарии"
+    with DB_LOCK, db() as conn:
+        row = conn.execute(
+            "SELECT r.id, r.left_at FROM registrations r JOIN departure_keys k "
+            "ON k.registration_id=r.id WHERE k.digest=? AND r.cancelled_at IS NULL",
+            (digest,)).fetchone()
+        if row is None:
+            return "Регистрация не найдена или отменена"
+        if not row["left_at"]:
+            conn.execute(
+                "UPDATE registrations SET left_at=?, leave_state=?, leave_comment=?, "
+                "resolved_at=CASE WHEN ?='problem' THEN NULL ELSE resolved_at END "
+                "WHERE id=?", (ts, state, comment, state, row["id"]))
     return ""
 
 
@@ -296,7 +373,10 @@ def handle_relay_message(msg):
     ts = datetime.fromtimestamp(msg.get("time", time.time())).strftime("%Y-%m-%d %H:%M:%S")
     try:
         data = json.loads(rsa_lite.decrypt_message(KEY, msg.get("message", "")).decode("utf-8"))
-        err = save_registration(data, ts, relay_id=msg["id"])
+        if data.get("action") == "leave":
+            err = save_departure(data, ts)
+        else:
+            err = save_registration(data, ts, relay_id=msg["id"])
         if err:
             print(f"[онлайн] анкета отклонена: {err}")
         else:
@@ -349,6 +429,7 @@ def scheduled_pair(at):
 
 def sync_manual_marks(conn):
     at = datetime.now()
+    expire_teacher_registrations(conn, at.strftime("%Y-%m-%d %H:%M:%S"))
     date, pair = at.date().isoformat(), scheduled_pair(at)
     context = f"{date}/{pair}"
     stored = conn.execute("SELECT value FROM settings WHERE key='manual_context'").fetchone()
@@ -359,6 +440,13 @@ def sync_manual_marks(conn):
     return date, pair
 
 
+def expire_teacher_registrations(conn, timestamp):
+    conn.execute(
+        "UPDATE registrations SET left_at=expires_at, leave_state='pair_end' "
+        "WHERE expires_at<=? AND left_at IS NULL AND cancelled_at IS NULL",
+        (timestamp,))
+
+
 def history(date_str):
     """Регистрации за день, по парам. Отменённые не показываются."""
     try:
@@ -366,7 +454,8 @@ def history(date_str):
     except ValueError:
         date = datetime.now()
     d = date.strftime("%Y-%m-%d")
-    with db() as conn:
+    with DB_LOCK, db() as conn:
+        expire_teacher_registrations(conn, now())
         regs = [dict(r) for r in conn.execute(
             "SELECT * FROM registrations WHERE substr(ts, 1, 10) = ? AND cancelled_at IS NULL "
             "ORDER BY id", (d,))]
@@ -395,7 +484,7 @@ def board_state():
             "AND cancelled_at IS NULL ORDER BY id", (date, pair)
         ).fetchall()
         open_problems = conn.execute(
-            "SELECT * FROM registrations WHERE state='problem' AND resolved_at IS NULL "
+            "SELECT * FROM registrations WHERE (state='problem' OR leave_state='problem') AND resolved_at IS NULL "
             "AND cancelled_at IS NULL ORDER BY id"
         ).fetchall()
         manual = {r["pc"] for r in conn.execute("SELECT pc FROM manual_busy")}
@@ -513,17 +602,19 @@ class Handler(BaseHTTPRequestHandler):
             sql += " AND substr(ts, 1, 10) = ?"; args.append(date)
         if pair:
             sql += " AND pair = ?"; args.append(pair)
-        with db() as conn:
+        with DB_LOCK, db() as conn:
+            expire_teacher_registrations(conn, now())
             rows = conn.execute(sql + " ORDER BY id", args).fetchall()
         buf = io.StringIO()
         w = csv.writer(buf, delimiter=";")
         w.writerow(["Отметка времени", "ФИО студента", "Группа студента", "Пара",
                     "Рабочее место", "Состояние компьютера", "Комментарий", "Проблема закрыта",
-                    "Регистрация отменена"])
+                    "Регистрация отменена", "Время ухода", "Состояние при уходе", "Комментарий при уходе"])
         for r in rows:
             w.writerow([r["ts"], r["fio"], r["grp"], pair_label(r["pair"]), r["pc"],
                         "Исправен" if r["state"] == "ok" else "Есть проблемы",
-                        r["comment"], r["resolved_at"] or "", r["cancelled_at"] or ""])
+                        r["comment"], r["resolved_at"] or "", r["cancelled_at"] or "",
+                        r["left_at"] or "", LEAVE_LABELS.get(r["leave_state"], ""), r["leave_comment"]])
         name = f"registrations_{date or datetime.now().strftime('%Y-%m-%d')}{'_' + pair if pair else ''}.csv"
         self.send(200, "﻿" + buf.getvalue(), "text/csv; charset=utf-8",
                   {"Content-Disposition": f'attachment; filename="{name}"'})
@@ -534,6 +625,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = self.read_body()
         except (ValueError, UnicodeDecodeError):
+            return self.send(400, {"error": "Некорректные данные"})
+        if not isinstance(data, dict):
             return self.send(400, {"error": "Некорректные данные"})
 
         if path == "/login":
@@ -550,17 +643,30 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/register":
             err = save_registration(data, now())
             return self.send(400, {"error": err}) if err else self.send(200, {"ok": True})
+        if path == "/api/leave":
+            err = save_departure(data, now())
+            return self.send(400, {"error": err}) if err else self.send(200, {"ok": True})
 
         if not self.is_teacher():
             return self.send(401, {"error": "auth"})
 
+        if path == "/api/teacher/register":
+            err = save_registration(data, now(), by_teacher=True)
+            return self.send(400, {"error": err}) if err else self.send(200, {"ok": True})
+
         with DB_LOCK, db() as conn:
+            expire_teacher_registrations(conn, now())
             if path == "/api/resolve":
                 conn.execute("UPDATE registrations SET resolved_at=? WHERE id=? AND resolved_at IS NULL",
                              (now(), int(data.get("id", 0))))
             elif path == "/api/resolve_pc":
-                conn.execute("UPDATE registrations SET resolved_at=? WHERE pc=? AND state='problem' "
+                conn.execute("UPDATE registrations SET resolved_at=? WHERE pc=? "
+                             "AND (state='problem' OR leave_state='problem') "
                              "AND resolved_at IS NULL", (now(), int(data.get("pc", 0))))
+            elif path == "/api/release":
+                conn.execute("UPDATE registrations SET left_at=?, leave_state='teacher' "
+                             "WHERE id=? AND left_at IS NULL AND cancelled_at IS NULL",
+                             (now(), int(data.get("id", 0))))
             elif path == "/api/cancel":  # отменить одну регистрацию
                 conn.execute("UPDATE registrations SET cancelled_at=? WHERE id=? AND cancelled_at IS NULL",
                              (now(), int(data.get("id", 0))))
