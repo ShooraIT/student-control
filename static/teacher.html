@@ -9,7 +9,7 @@
           --accent:#f1a627; --ok:#2e7d4f; --okbg:#e4f0e8; --warn:#744400; --warnbg:#ffebc3;
           --bad:#cb563d; --badbg:#fce4db; --free:#fff8f2; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text);
+  body { margin:0; background:linear-gradient(145deg,#fff8f2 0,var(--bg) 52%,#f4dccd 100%) fixed; color:var(--text);
          font:15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 20px;
            background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
@@ -38,7 +38,8 @@
   .alert .btn { background:#fff; color:#8a3123; border:0; font-weight:700; }
 
   /* схема аудитории */
-  .map { display:grid; gap:8px; max-width:1100px; margin:0 auto; }
+  .map { display:grid; gap:10px; margin:0 auto; padding:14px;
+         border:1px solid var(--line); border-radius:18px; background:rgba(255,255,255,.46); }
   .desk { grid-row:1; padding:10px; text-align:center; font-weight:700; color:#fff; background:#1d1f27;
           border-radius:12px; margin-bottom:6px; }
   .rowlabel { text-align:center; font-size:12px; font-weight:700; color:var(--muted);
@@ -47,7 +48,18 @@
            width:4px; justify-self:center; }
   .seat { position:relative; min-height:68px; padding:6px 10px; border-radius:12px; cursor:pointer;
           background:var(--free); border:2px dashed var(--line); user-select:none; overflow:hidden; }
-  .seat .head { display:flex; align-items:baseline; gap:8px; }
+  .seat .head { display:flex; align-items:center; gap:6px; min-height:30px; }
+  .seat { --monitor-ink:#66564e; --monitor-fill:#e9d8c9; }
+  .seat.ok { --monitor-ink:#2e7d4f; --monitor-fill:#c4e4cf; }
+  .seat.manual { --monitor-ink:#744400; --monitor-fill:#f1a627; }
+  .seat.problem { --monitor-ink:#8a3123; --monitor-fill:#e87a55; }
+  .seat .monitor { flex:0 0 24px; height:16px; margin-bottom:5px; position:relative;
+                   border:2px solid var(--monitor-ink); border-radius:4px; background:var(--monitor-fill); }
+  .seat .monitor::before, .seat .monitor::after { content:""; position:absolute; left:50%;
+                    transform:translateX(-50%); background:var(--monitor-ink); border-radius:1px; }
+  .seat .monitor::before { bottom:-5px; width:2px; height:4px; }
+  .seat .monitor::after { bottom:-6px; width:10px; height:2px; }
+  .seat.problem .head { padding-right:16px; }
   .seat .num { font-size:20px; font-weight:800; color:var(--muted); }
   .seat .st { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--muted);
               white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -99,7 +111,36 @@
   .empty { color:var(--muted); padding:16px; background:var(--card); border-radius:12px; }
   @media (max-width:700px) { main, header { padding-left:12px; padding-right:12px; } }
 
-  header { border-top:5px solid #e87a55; }
+  header { border-top:5px solid #e87a55; background:#1d1f27; color:#fff8f2; }
+  header h1 { font-size:clamp(20px,3vw,32px); }
+  header .btn, header .stat { color:var(--text); }
+  header .stat.bad { color:#fff; }
+  header .conn { color:#f8ebe0; }
+  header .conn.lost { color:#ffbd9f; }
+  #sReg { background:#c4e4cf; border-color:#77a78a; }
+  #mainPair { margin:0; font-size:clamp(22px,3vw,36px); letter-spacing:-.025em; }
+  .screen-heading { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 16px; }
+  #mainDate { color:var(--muted); font-size:16px; }
+  .room-map .seat { min-height:86px; padding:9px; }
+  .room-map .seat .num { font-size:clamp(20px,2.6vw,32px); }
+  .room-map .seat .monitor { flex-basis:clamp(20px,2.6vw,36px); height:clamp(14px,1.8vw,24px); }
+  .room-map .rowlabel { padding:7px 3px; background:#ffe2af; border-radius:8px; color:#633d19; }
+  .room-map .desk { background:linear-gradient(115deg,#1d1f27,#543328); padding:14px; }
+  #layoutEditor h2 { font-size:clamp(22px,3vw,34px); margin-bottom:4px; }
+  #layoutEditor { padding:clamp(10px,2vw,22px); background:#fff8f2; border:1px solid var(--line); border-radius:18px; }
+  #layoutEditor .layout-row { min-height:124px; background:#f8ebe0; padding:10px; }
+  #layoutEditor .layout-row strong { padding:8px; background:#1d1f27; color:#fff8f2; border-radius:8px; }
+  #layoutEditor .layout-place { font-size:18px; font-weight:750; cursor:grab; }
+  .layout-row.drop-ready { border-color:#cb563d; box-shadow:inset 0 0 0 2px #e87a55; }
+  .map-viewport { overflow:auto; }
+  .map[data-wide="true"] { min-width:980px; }
+  @media(max-width:700px) {
+    header { position:static; }
+    .room-map .seat { min-height:70px; padding:5px; }
+    .room-map .seat .monitor { flex-basis:16px; height:12px; }
+    .room-map .seat .num { font-size:20px; }
+    .room-map { gap:5px; padding:6px; }
+  }
   .seat.problem .st, .seat.problem .num, .seat.problem .prob { color:#8a3123; }
   .alert, .stat.bad { background:#a23c29; border-color:#cb563d; }
   @keyframes flash { 50% { background:#783124; } }
@@ -114,13 +155,118 @@
     font:inherit; border:1px solid var(--line); border-radius:8px; padding:8px; background:#fff; }
   #registerDialog button { margin:3px 0; }
   #registerError { color:#8a3123; }
+  .layout-tools { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:12px 0; }
+  .layout-tools label { display:grid; gap:4px; font-weight:600; }
+  .layout-tools select, .layout-tools input { font:inherit; padding:7px; border:1px solid var(--line); border-radius:8px; }
+  #layoutRows { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(104px,1fr); gap:8px; overflow:auto; }
+  .layout-row { min-height:96px; padding:8px; background:var(--free); border:1px dashed var(--line); border-radius:12px; }
+  .layout-row strong { display:block; margin:0 0 7px; }
+  .layout-row button { display:block; width:100%; margin-bottom:6px; }
+  .layout-row button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); }
+  #layoutStatus { min-height:1.4em; }
+  /* Обзор кабинета */
+  body { background:#f8ebe0; }
+  header { padding:12px clamp(16px,3vw,46px); border-bottom:0; gap:10px; }
+  header .brand { display:grid; place-items:center; width:36px; height:36px; flex:0 0 36px;
+    border-radius:10px; background:#f1a627; color:#1d1f27; font-size:21px; line-height:1; }
+  header h1 { font-size:clamp(18px,2vw,25px); }
+  header .conn { order:0; font-size:12px; }
+  header .btn { background:#30323d; border-color:#494b56; color:#fff8f2; }
+  header .btn:hover { background:#41434f; }
+  header .btn.on { background:#d8ebdf; border-color:#89b79b; color:#245a3a; }
+  main { width:min(100%,1760px); margin:auto; padding:22px clamp(14px,3vw,40px) 40px; }
+  #alerts:empty { display:none; }
+  .tabs { flex-wrap:wrap; gap:4px; margin-bottom:16px; border-bottom:1px solid #dbc3b0; }
+  .tab { padding:9px 15px; color:#574539; border:0; border-bottom:3px solid transparent;
+    border-radius:9px 9px 0 0; background:transparent; }
+  .tab:hover { background:#f3dccb; }
+  .tab.active { color:#1d1f27; border-color:#cb563d; background:#fff8f2; }
+  .screen-heading { position:relative; overflow:hidden; display:grid;
+    grid-template-columns:minmax(210px,1fr) minmax(315px,1.35fr); align-items:center; gap:20px;
+    padding:clamp(16px,2.4vw,30px); margin-bottom:16px; background:#1d1f27; color:#fff8f2;
+    border-radius:20px; box-shadow:0 10px 24px rgba(48,30,22,.14); }
+  .screen-heading::before { content:""; position:absolute; inset:0; pointer-events:none;
+    background:repeating-linear-gradient(125deg,transparent 0 24px,rgba(241,166,39,.12) 24px 25px,transparent 25px 46px);
+    mask-image:linear-gradient(105deg,transparent 45%,#000); }
+  .screen-heading > * { position:relative; }
+  #mainPair { font-size:clamp(24px,3vw,42px); line-height:1.09; }
+  #mainDate { display:block; margin-top:7px; color:#efd4c0; }
+  .summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0; }
+  .summary .stat { display:flex; flex-direction:column-reverse; justify-content:space-between; gap:5px;
+    min-height:77px; padding:10px 12px; color:#1d1f27; background:#ffedd0; border:0; border-radius:12px; }
+  .summary .stat dt { font-weight:650; font-size:12px; line-height:1.2; }
+  .summary .stat dd { margin:0; font-size:clamp(21px,2.5vw,36px); font-weight:760; line-height:1; white-space:nowrap; }
+  .summary #sReg { background:#c4e4cf; }
+  .summary #sProb { background:#f2d6c7; }
+  .summary #sProb.bad { color:#fff; background:#a23c29; }
+  .map-panel { border:1px solid #ddc8b8; border-radius:20px; background:#fff8f2;
+    padding:clamp(9px,1.4vw,19px); box-shadow:0 7px 20px rgba(62,38,25,.08); }
+  .map-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; margin:0 0 11px; }
+  .map-toolbar h2 { font-size:20px; margin:0; }
+  .map-toolbar .legend { margin:0; gap:6px 13px; }
+  .map-panel .map-viewport { border-radius:14px; }
+  .room-map { background:#eedbcc; border:1px solid #e0c7b3; border-radius:14px; padding:12px; gap:8px; }
+  .room-map .desk { border-radius:10px; background:#252631; color:#fff8f2; padding:9px; border-bottom:3px solid #e87a55; }
+  .room-map .rowlabel { display:flex; justify-content:space-between; align-items:center;
+    background:#f1a627; color:#1d1f27; padding:6px 10px; border-radius:8px; }
+  .room-map .rowlabel span { font-size:10px; font-weight:700; letter-spacing:0; text-transform:none; }
+  .room-map .aisle { width:4px; background:repeating-linear-gradient(180deg,#ad8370 0 5px,transparent 5px 12px); opacity:.65; }
+  .room-map .seat { display:grid; grid-template-columns:clamp(46px,5.2vw,72px) minmax(0,1fr);
+    align-items:center; gap:9px; min-height:70px; padding:8px 9px; border:1px solid #d9c0ae;
+    background:#fff8f2; box-shadow:0 2px 4px rgba(40,24,18,.09); }
+  .room-map .seat:not(.hist):hover { outline:2px solid #9e6c48; outline-offset:-2px; }
+  .room-map .seat.ok { background:#f3faf5; border-color:#8ab49b; }
+  .room-map .seat.manual { background:#fff2d8; border-color:#d79223; }
+  .room-map .seat.problem { background:#ffede6; border:2px solid #cb563d; }
+  .room-map .seat .head { display:block; min-height:0; margin-bottom:3px; padding:0; }
+  .room-map .seat .monitor { display:grid; place-items:center; width:100%; height:38px; margin:0 0 6px;
+    border:3px solid #39333a; border-radius:7px; color:#f8ebe0; background:#49424a;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.18); font-size:23px; font-weight:800; line-height:1; }
+  .room-map .seat.ok .monitor { background:#2e7d4f; border-color:#235c3b; }
+  .room-map .seat.manual .monitor { background:#f1a627; color:#1d1f27; border-color:#744400; }
+  .room-map .seat.problem .monitor { background:#a23c29; border-color:#783124; }
+  .room-map .seat .st { display:inline-block; max-width:100%; padding:2px 5px; border-radius:5px;
+    background:#efe1d5; color:#513d31; font-size:10px; white-space:normal; }
+  .room-map .seat.ok .st { background:#d8ebdf; color:#245a3a; }
+  .room-map .seat.manual .st { background:#ffdfa1; color:#634000; }
+  .room-map .seat.problem .st { background:#fad1c4; color:#783124; }
+  .room-map .seat:has(.x) .seat-info { padding-right:26px; }
+  .room-map .seat .x { right:3px; bottom:4px; }
+  .room-map .seat .fio { white-space:normal; overflow-wrap:anywhere; line-height:1.16; }
+  .room-map .seat .meta { margin-top:2px; }
+  .room-map .seat .badge { display:none; }
+  .map-help { color:var(--muted); margin:9px 0 0; font-size:13px; }
+  #logTitle { margin-top:23px; font-size:21px; }
+  #historyPair { margin:0; font-size:clamp(23px,3vw,40px); line-height:1.09; }
+  #historyDate { display:block; margin-top:7px; color:#efd4c0; }
+  #historySeats { background:#c4e4cf; }
+  #historyProblems { background:#f2d6c7; }
+  .history-controls { padding:12px; margin-bottom:13px; background:#fff8f2;
+    border:1px solid var(--line); border-radius:12px; }
+  .history-controls .hbar, .history-controls .days { margin-bottom:0; }
+  .history-controls .days:not(:empty) { margin-top:8px; }
+  #hMeshStatus { margin:8px 0 0; }
+  #hMeshStatus:empty { display:none; }
+  @media(max-width:850px) {
+    .screen-heading { grid-template-columns:1fr; gap:12px; }
+    .room-map { min-width:760px; }
+    .room-map[data-wide="true"] { min-width:1100px; }
+    .room-map .seat .meta { display:block; }
+  }
+  @media(max-width:430px) {
+    .summary .stat { padding:8px; }
+    header .spacer { display:none; }
+    header .conn { flex:1 1 100%; }
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .seat.problem, .alert { animation:none; }
+  }
 </style>
 </head>
 <body>
 <header>
+  <span class="brand" aria-hidden="true">▦</span>
   <h1 id="room">Рабочие места</h1>
-  <span class="stat" id="sReg">—</span>
-  <span class="stat" id="sProb">Проблем нет</span>
   <span class="conn" id="conn"></span>
   <span class="spacer"></span>
   <button class="btn" id="sound" title="Звуковой сигнал при новой проблеме">🔕 Звук выкл.</button>
@@ -132,32 +278,83 @@
   <div class="tabs">
     <button class="tab active" data-tab="live">Сейчас</button>
     <button class="tab" data-tab="hist">История по парам</button>
+    <button class="tab" data-tab="layoutEditor">Настройка кабинета</button>
   </div>
   <section id="live">
-  <div id="grid" class="map"></div>
-  <div class="legend">
+  <div class="screen-heading">
+    <div><h2 id="mainPair">Рабочие места</h2><span id="mainDate"></span></div>
+    <dl class="summary">
+      <div class="stat" id="sReg"><dt>Зарегистрировано</dt><dd id="sRegValue">—</dd></div>
+      <div class="stat"><dt>Занято без регистрации</dt><dd id="sManual">—</dd></div>
+      <div class="stat" id="sProb"><dt>Открытые проблемы</dt><dd id="sProbValue">—</dd></div>
+    </dl>
+  </div>
+  <div class="map-panel">
+    <div class="map-toolbar">
+    <h2>Схема аудитории</h2>
+    <div class="legend">
     <span><i style="background:var(--free);border:1px dashed #a68c7c"></i>Свободно</span>
     <span><i style="background:var(--okbg);border:1px solid var(--ok)"></i>Зарегистрирован</span>
     <span><i style="background:var(--warnbg);border:1px solid #f1a627"></i>Занято, но нет регистрации (отмечено вами)</span>
     <span><i style="background:var(--badbg);border:1px solid var(--bad)"></i>Проблема с компьютером</span>
-    <span>Нажмите на свободное место, чтобы зарегистрировать студента или отметить место занятым.</span>
+    </div>
+    </div>
+    <div class="map-viewport" tabindex="0" role="region" aria-label="Схема аудитории"><div id="grid" class="map room-map"></div></div>
+    <p class="map-help">Нажмите на свободное место, чтобы зарегистрировать студента или отметить место занятым.</p>
   </div>
   <h2 id="logTitle">Регистрации на текущей паре</h2>
   <div id="log"></div>
   </section>
 
   <section id="hist" hidden>
+    <div class="history-controls">
     <div class="hbar">
-      <input type="date" id="hdate">
+      <input type="date" id="hdate" aria-label="Дата в истории занятий">
       <span id="hpairs"></span>
       <a class="btn" id="hcsv" href="#">Скачать CSV</a>
       <button class="btn" id="hMeshCopy" disabled>Копировать для МЭШ</button>
     </div>
     <div class="days" id="hdays"></div>
     <p id="hMeshStatus" role="status"></p>
-    <div id="hgrid" class="map"></div>
+    </div>
+    <div class="screen-heading">
+      <div><h2 id="historyPair">История по парам</h2><span id="historyDate"></span></div>
+      <dl class="summary">
+        <div class="stat" id="historySeats"><dt>Мест с регистрациями</dt><dd id="historySeatCount">—</dd></div>
+        <div class="stat"><dt>Регистрации</dt><dd id="historyRegCount">—</dd></div>
+        <div class="stat" id="historyProblems"><dt>Сообщения о проблемах</dt><dd id="historyProblemCount">—</dd></div>
+      </dl>
+    </div>
+    <div class="map-panel">
+      <div class="map-toolbar"><h2>Схема аудитории</h2></div>
+      <div class="map-viewport" tabindex="0" role="region" aria-label="Схема аудитории за выбранную пару"><div id="hgrid" class="map room-map"></div></div>
+    </div>
     <h2 id="hlogTitle" style="margin-top:18px"></h2>
     <div id="hlog"></div>
+  </section>
+  <section id="layoutEditor" hidden>
+    <h2>Схема кабинета</h2>
+    <form id="roomSettings" class="layout-tools">
+      <label>Название кабинета <input id="roomName" maxlength="80" required></label>
+      <button class="btn" type="submit">Сохранить название</button>
+      <a class="btn" href="/api/room-config">Скачать настройки онлайн-формы</a>
+    </form>
+    <p id="roomSettingsStatus" role="status"></p>
+    <p>Перетащите место в нужный ряд или выберите место и укажите его новую позицию. Порядок в ряду идёт от стола преподавателя.</p>
+    <div id="layoutRows" aria-label="Ряды кабинета"></div>
+    <div class="layout-tools">
+      <label>Ряд <select id="layoutRow"></select></label>
+      <label>Позиция <input id="layoutPosition" type="number" min="1" step="1" value="1"></label>
+      <button class="btn" id="layoutMove" disabled>Переместить выбранное</button>
+      <button class="btn" id="layoutRemove" disabled>Удалить выбранное</button>
+    </div>
+    <div class="layout-tools">
+      <button class="btn" id="layoutAdd">Добавить место в выбранный ряд</button>
+      <button class="btn" id="layoutAddRow">Добавить ряд</button>
+      <button class="btn primary" id="layoutSave">Сохранить схему</button>
+      <button class="btn" id="layoutReset">Вернуть сохранённую схему</button>
+    </div>
+    <p id="layoutStatus" role="status"></p>
   </section>
 </main>
 <dialog id="registerDialog">
@@ -221,11 +418,14 @@ function setTitle(nProblems) {
 function render() {
   const s = state;
   $("room").textContent = s.room;
+  $("mainPair").textContent = s.active_pair_label || "Рабочие места";
+  $("mainDate").textContent = s.active_date ? fmtDate(s.active_date) : "";
   const registered = s.seats.filter(x => x.regs.some(r => !r.left_at)).length;
   const manual = s.seats.filter(x => !x.regs.some(r => !r.left_at) && x.manual).length;
-  $("sReg").textContent = `Зарегистрировано: ${registered} / ${s.seats.length}` + (manual ? ` · без регистрации: ${manual}` : "");
-  $("sProb").textContent = s.problems.length ? `⚠️ Проблем: ${s.problems.length}` : "Проблем нет";
-  $("sProb").className = "stat" + (s.problems.length ? " bad" : "");
+  $("sRegValue").textContent = `${registered} / ${s.seats.length}`;
+  $("sManual").textContent = manual;
+  $("sProbValue").textContent = s.problems.length;
+  $("sProb").classList.toggle("bad", s.problems.length > 0);
   $("logTitle").textContent = s.active_pair_label
     ? `Регистрации · ${s.active_pair_label}`
     : "На сегодня нет пар";
@@ -260,6 +460,7 @@ function problemText(r) {
 // Схема аудитории: стол преподавателя сверху, ряды — вертикальные колонки, между ними проходы.
 // live — текущая пара (клики, кнопка отмены); иначе — история (только просмотр).
 function drawMap(el, L, seats, { live }) {
+  el.dataset.wide = String(L.rows.length > 4);
   const maxLen = Math.max(...L.rows.map(r => r.length));
   const tracks = [], colOf = {};
   L.rows.forEach((_, i) => {
@@ -271,7 +472,7 @@ function drawMap(el, L, seats, { live }) {
   let html = `<div class="desk" style="grid-column:${colOf[Math.min(...tr)]} / ${colOf[Math.max(...tr)] + 1}">🧑‍🏫 Стол преподавателя</div>`;
   L.aisles_after.filter(a => a < L.rows.length).forEach(a =>
     html += `<div class="aisle" style="grid-column:${colOf[a] + 1};grid-row:2 / span ${maxLen + 1}"></div>`);
-  L.rows.forEach((_, i) => html += `<div class="rowlabel" style="grid-column:${colOf[i + 1]};grid-row:2">Ряд ${i + 1}</div>`);
+  L.rows.forEach((row, i) => html += `<div class="rowlabel" style="grid-column:${colOf[i + 1]};grid-row:2">Ряд ${i + 1}<span>Мест: ${row.length}</span></div>`);
 
   html += seats.map(seat => {
     const present = live ? seat.regs.filter(r => !r.left_at) : seat.regs;
@@ -281,7 +482,7 @@ function drawMap(el, L, seats, { live }) {
     if (last) {
       cls = "ok"; st = "Зарегистрирован";
       inner = `<div class="fio">${esc(last.fio)}</div>
-               <div class="meta">${esc(last.grp)} · ${live ? esc(last.pair_label) + " · " : ""}${hm(last.ts)}${others > 0 ? ` · ещё ${others} чел.` : ""}</div>`;
+               <div class="meta">${esc(last.grp)} · ${hm(last.ts)}${others > 0 ? ` · ещё ${others} чел.` : ""}</div>`;
     } else if (seat.manual) {
       cls = "manual"; st = "Нет регистрации";
       inner = `<div class="meta">Занято, студент не отметился</div>`;
@@ -295,14 +496,37 @@ function drawMap(el, L, seats, { live }) {
     }
     const tip = `Ряд ${seat.row}, место ${seat.place}\n` +
       seat.regs.map(r => `${hm(r.ts)} ${r.fio} (${r.grp}) — ${r.state === "ok" ? "исправен" : "проблема: " + r.comment}`).join("\n");
+    const keyboardAction = live && !last
+      ? `role="button" tabindex="0" aria-label="Место №${seat.pc}, ${esc(st)}. Открыть регистрацию"` : "";
+    const statusBadge = ["Зарегистрирован", "Была проблема"].includes(st) ? "" :
+      `<div class="head"><span class="st">${st}</span></div>`;
     return `<div class="seat ${cls}${live ? "" : " hist"}" style="grid-column:${colOf[seat.row]};grid-row:${seat.place + 2}"
-      data-pc="${seat.pc}" data-has="${last ? 1 : 0}" data-live="${live ? 1 : 0}" title="${esc(tip)}">
+      data-pc="${seat.pc}" data-has="${last ? 1 : 0}" data-live="${live ? 1 : 0}" title="${esc(tip)}" ${keyboardAction}>
       ${seat.problems.length && live ? '<span class="badge">🚨</span>' : ""}
       ${live && last ? `<button class="x" data-cancel-pc="${seat.pc}" title="Отменить регистрацию на этом месте">✕</button>` : ""}
-      <div class="head"><span class="num">${seat.pc}</span><span class="st">${st}</span></div>${inner}</div>`;
+      <span class="monitor">${seat.pc}</span>
+      <div class="seat-info">${statusBadge}${inner}</div></div>`;
   }).join("");
-  el.innerHTML = html;
+  if (el.renderedMap !== html) {
+    const focused = el.contains(document.activeElement) ? document.activeElement : null;
+    const pc = focused?.closest("[data-pc]")?.dataset.pc;
+    const hadCancel = focused?.matches("[data-cancel-pc]");
+    el.innerHTML = html;
+    el.renderedMap = html;
+    if (pc) {
+      const seat = el.querySelector(`[data-pc="${CSS.escape(pc)}"]`);
+      const target = hadCancel ? seat?.querySelector("[data-cancel-pc]") : seat;
+      target?.focus({ preventScroll:true });
+    }
+  }
 }
+
+$("grid").addEventListener("keydown", event => {
+  if (event.target.matches('.seat[role="button"]') && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    event.target.click();
+  }
+});
 
 const leaveLabels = {
   ok: "Всё в порядке",
@@ -367,7 +591,12 @@ function renderHistory() {
   drawMap($("hgrid"), h.layout, seats, { live: false });
   const p = h.pairs.find(x => x.id === hPair);
   const busy = seats.filter(s => s.regs.length).length;
-  $("hlogTitle").textContent = `${fmtDate(h.date)} · ${p ? p.label + (p.time ? " (" + p.time + ")" : "") : "весь день"} · занято мест: ${busy} из ${seats.length}`;
+  $("historyPair").textContent = p ? p.label : "Весь день";
+  $("historyDate").textContent = fmtDate(h.date) + (p?.time ? ` · ${p.time}` : "");
+  $("historySeatCount").textContent = `${busy} / ${seats.length}`;
+  $("historyRegCount").textContent = regs.length;
+  $("historyProblemCount").textContent = regs.filter(r => r.state === "problem" || r.leave_state === "problem").length;
+  $("hlogTitle").textContent = "Журнал регистраций";
   $("hlog").innerHTML = logHTML(regs.slice().reverse(), "В эту пару никто не регистрировался.");
   $("hcsv").href = `/export.csv?date=${h.date}` + (hPair ? `&pair=${encodeURIComponent(hPair)}` : "");
   $("hMeshCopy").disabled = !p?.time || !regs.length;
@@ -397,8 +626,171 @@ document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
   $("live").hidden = t.dataset.tab !== "live";
   $("hist").hidden = t.dataset.tab !== "hist";
+  $("layoutEditor").hidden = t.dataset.tab !== "layoutEditor";
   if (t.dataset.tab === "hist") loadHistory($("hdate").value || today());
+  if (t.dataset.tab === "layoutEditor" && !layoutDraft) resetLayout();
 });
+
+let layoutDraft = null, layoutBase, selectedPlace = null;
+let savingLayout = false;
+
+function resetLayout() {
+  if (!state?.layout || savingLayout) return;
+  layoutBase = state.layout.rows.map(row => row.slice());
+  layoutDraft = layoutBase.map(row => row.slice());
+  selectedPlace = null;
+  $("roomName").value = state.room;
+  $("roomSettingsStatus").textContent = state.room_id
+    ? `Файл онлайн-формы для GitHub Pages: docs/rooms/${state.room_id}.json`
+    : "Этот кабинет использует основной файл онлайн-формы: docs/public.json.";
+  $("layoutStatus").textContent = "";
+  renderLayout();
+}
+
+function renderLayout() {
+  const selectedRow = Number($("layoutRow").value);
+  $("layoutRow").innerHTML = layoutDraft.map((_, i) => `<option value="${i}">${i + 1}</option>`).join("");
+  $("layoutRow").value = Math.min(selectedRow, layoutDraft.length - 1);
+  $("layoutRows").innerHTML = layoutDraft.map((row, i) =>
+    `<div class="layout-row" data-layout-row="${i}"><strong>Ряд ${i + 1}</strong>` +
+    row.map(pc => `<button type="button" class="btn layout-place" draggable="true" data-layout-pc="${pc}"
+      aria-pressed="${pc === selectedPlace}">🖥 № ${pc}</button>`).join("") + "</div>"
+  ).join("");
+  for (const id of ["layoutMove", "layoutRemove"]) $(id).disabled = savingLayout || selectedPlace === null;
+  $("layoutAdd").disabled = savingLayout;
+  $("layoutAddRow").disabled = savingLayout || layoutDraft.length >= 8;
+  $("layoutSave").disabled = savingLayout || JSON.stringify(layoutDraft) === JSON.stringify(layoutBase);
+  $("layoutReset").disabled = savingLayout;
+}
+
+function removeDraftPlace(pc) {
+  const row = layoutDraft.find(r => r.includes(pc));
+  if (row) row.splice(row.indexOf(pc), 1);
+}
+
+function moveDraftPlace(pc, targetRow, position, before = null) {
+  const row = layoutDraft[targetRow];
+  if (savingLayout || !row || pc === before || !layoutDraft.some(r => r.includes(pc))) return;
+  removeDraftPlace(pc);
+  const index = before === null ? Math.min(position, row.length) : row.indexOf(before);
+  row.splice(index < 0 ? row.length : index, 0, pc);
+  selectedPlace = pc;
+  $("layoutRow").value = targetRow;
+  $("layoutPosition").value = row.indexOf(pc) + 1;
+  renderLayout();
+}
+
+$("layoutRows").onclick = event => {
+  const place = event.target.closest("[data-layout-pc]");
+  if (!place || savingLayout) return;
+  selectedPlace = Number(place.dataset.layoutPc);
+  const row = layoutDraft.findIndex(r => r.includes(selectedPlace));
+  $("layoutRow").value = row;
+  $("layoutPosition").value = layoutDraft[row].indexOf(selectedPlace) + 1;
+  renderLayout();
+};
+
+let draggedPlace = null;
+$("layoutRows").ondragstart = event => {
+  const place = event.target.closest("[data-layout-pc]");
+  if (!place || savingLayout) return;
+  draggedPlace = Number(place.dataset.layoutPc);
+  event.dataTransfer.setData("text/plain", String(draggedPlace));
+  event.dataTransfer.effectAllowed = "move";
+};
+$("layoutRows").ondragover = event => {
+  const row = event.target.closest("[data-layout-row]");
+  if (draggedPlace === null || !row) return;
+  event.preventDefault();
+  document.querySelector(".drop-ready")?.classList.remove("drop-ready");
+  row.classList.add("drop-ready");
+};
+$("layoutRows").ondragend = () => {
+  draggedPlace = null;
+  document.querySelector(".drop-ready")?.classList.remove("drop-ready");
+};
+$("layoutRows").ondrop = event => {
+  const row = event.target.closest("[data-layout-row]");
+  if (draggedPlace === null || !row) return;
+  event.preventDefault();
+  const before = event.target.closest("[data-layout-pc]");
+  const index = Number(row.dataset.layoutRow);
+  moveDraftPlace(draggedPlace, index, layoutDraft[index].length, before ? Number(before.dataset.layoutPc) : null);
+  $("layoutRows").ondragend();
+};
+
+$("layoutMove").onclick = () => {
+  const position = Number($("layoutPosition").value);
+  if (!Number.isInteger(position) || position < 1) {
+    $("layoutStatus").textContent = "Укажите положительный номер позиции.";
+    return;
+  }
+  moveDraftPlace(selectedPlace, Number($("layoutRow").value), position - 1);
+};
+$("layoutRemove").onclick = () => {
+  if (selectedPlace === null || !confirm(`Удалить место №${selectedPlace} из схемы?`)) return;
+  removeDraftPlace(selectedPlace);
+  selectedPlace = null;
+  renderLayout();
+};
+$("layoutAdd").onclick = () => {
+  const used = new Set([...layoutBase.flat(), ...layoutDraft.flat(), ...(state.layout.retired || [])]);
+  let pc = Math.max(0, ...used) + 1;
+  if (pc > 9999) for (pc = 1; pc <= 9999 && used.has(pc); pc++) {}
+  if (pc > 9999 || layoutDraft.flat().length >= 200) {
+    $("layoutStatus").textContent = "Достигнут предел числа мест.";
+    return;
+  }
+  const row = layoutDraft[Number($("layoutRow").value)];
+  row.push(pc);
+  selectedPlace = pc;
+  $("layoutPosition").value = row.length;
+  renderLayout();
+};
+$("layoutAddRow").onclick = () => {
+  if (layoutDraft.length >= 8) return;
+  layoutDraft.push([]);
+  renderLayout();
+  $("layoutRow").value = layoutDraft.length - 1;
+};
+$("layoutReset").onclick = resetLayout;
+$("roomSettings").onsubmit = async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/room", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ name:$("roomName").value })
+    });
+    if (response.status === 401) { location.href = "/login"; return; }
+    if (!response.ok) throw new Error((await response.json()).error || "Название не сохранено.");
+    await load();
+    $("roomSettingsStatus").textContent = "Название сохранено. Для обновления названия в студенческой форме скачайте и опубликуйте настройки.";
+  } catch (error) {
+    $("roomSettingsStatus").textContent = error.message;
+  } finally { button.disabled = false; }
+};
+$("layoutSave").onclick = async () => {
+  savingLayout = true;
+  renderLayout();
+  try {
+    const response = await fetch("/api/layout", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({ rows:layoutDraft, expected:layoutBase })
+    });
+    if (response.status === 401) { location.href = "/login"; return; }
+    if (!response.ok) throw new Error((await response.json()).error || "Не удалось сохранить схему.");
+    layoutBase = layoutDraft.map(row => row.slice());
+    await load();
+    $("layoutStatus").textContent = "Схема сохранена. QR-коды для новых мест доступны на странице «QR-коды».";
+  } catch (e) {
+    $("layoutStatus").textContent = e.message;
+  } finally {
+    savingLayout = false;
+    renderLayout();
+  }
+};
 
 async function load() {
   try {
@@ -410,6 +802,7 @@ async function load() {
     if (!seenProblems || ids.size !== seenProblems.size) setTitle(ids.size);
     seenProblems = ids;
     render();
+    if (!$("layoutEditor").hidden && !layoutDraft) resetLayout();
     const rl = state.relay;
     $("conn").textContent = `обновлено ${new Date().toLocaleTimeString("ru-RU")} · ` +
       (rl.ok ? "онлайн-форма подключена" : `⛔ онлайн-форма не подключена: ${rl.error}`);

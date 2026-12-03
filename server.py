@@ -15,9 +15,11 @@ import hmac
 import io
 import json
 import os
+import re
 import secrets
 import socket
 import sqlite3
+import sys
 import threading
 import time
 import urllib.request
@@ -28,13 +30,14 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import rsa_lite
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-STATIC_DIR = os.path.join(BASE_DIR, "static")
+RESOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else RESOURCE_DIR
+STATIC_DIR = os.path.join(RESOURCE_DIR, "static")
+FORM_PATH = os.path.join(RESOURCE_DIR, "docs", "index.html")
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 DB_PATH = os.path.join(BASE_DIR, "data.db")
 KEY_PATH = os.path.join(BASE_DIR, "teacher_key.json")
 DOCS_DIR = os.path.join(BASE_DIR, "docs")
-PUBLIC_JSON = os.path.join(DOCS_DIR, "public.json")
 
 DEFAULT_CONFIG = {
     "seat_signing_key": "",
@@ -56,6 +59,7 @@ DEFAULT_CONFIG = {
     },
     "teacher_password": "teacher",
     "room": "Аудитория",
+    "room_id": "",  # пустой идентификатор сохраняет адреса исходного кабинета
     # Расписание звонков колледжа (с 02.11.2026). Пара — это id; у пары может быть
     # несколько частей (между ними обед). "mon" — понедельник, "tue_sat" — вторник–суббота.
     "schedule": {
@@ -108,6 +112,10 @@ def load_config():
     cfg = {**DEFAULT_CONFIG, **stored}
     # дописать новые параметры в старый config.json и убрать устаревшие (например, "pairs")
     changed = set(stored) != set(DEFAULT_CONFIG)
+    if not os.path.exists(CONFIG_PATH):
+        cfg["room_id"] = secrets.token_hex(8)
+    if cfg["room_id"] and (not isinstance(cfg["room_id"], str) or not re.fullmatch(r"[a-f0-9]{16}", cfg["room_id"])):
+        raise ValueError("room_id должен быть пустым или содержать 16 шестнадцатеричных символов")
     if not cfg["seat_signing_key"]:
         cfg["seat_signing_key"] = secrets.token_hex(32)
         changed = True
@@ -133,11 +141,47 @@ def load_key():
 
 
 CONFIG = load_config()
-# номер места -> {"row": ряд, "place": место в ряду}
-SEAT_POS = {pc: {"row": r + 1, "place": i + 1}
-            for r, row in enumerate(CONFIG["layout"]["rows"])
+
+
+def seat_positions(layout):
+    return {pc: {"row": r + 1, "place": i + 1}
+            for r, row in enumerate(layout["rows"])
             for i, pc in enumerate(row)}
-SEATS = sorted(SEAT_POS)
+
+
+def save_config_values(values):
+    with open(CONFIG_PATH + ".tmp", "w", encoding="utf-8") as f:
+        json.dump({**CONFIG, **values}, f, ensure_ascii=False, indent=2)
+    os.replace(CONFIG_PATH + ".tmp", CONFIG_PATH)
+    CONFIG.update(values)
+
+
+def save_layout(rows, expected):
+    with DB_LOCK:
+        current = CONFIG["layout"]
+        if current["rows"] != expected:
+            return 409, {"error": "Схема уже изменилась. Откройте настройки заново."}
+        if not isinstance(rows, list) or not len(current["rows"]) <= len(rows) <= max(8, len(current["rows"])):
+            return 400, {"error": "Некорректное число рядов."}
+        if any(not isinstance(row, list) for row in rows):
+            return 400, {"error": "Некорректный список мест."}
+        pcs = [pc for row in rows for pc in row]
+        if len(pcs) > 200 or any(type(pc) is not int or not 1 <= pc <= 9999 for pc in pcs):
+            return 400, {"error": "Допустимо до 200 мест с номерами от 1 до 9999."}
+        if len(pcs) != len(set(pcs)):
+            return 400, {"error": "Номера мест должны быть уникальными."}
+        retired = set(current.get("retired", []))
+        if retired.intersection(pcs):
+            return 400, {"error": "Удалённые номера нельзя использовать повторно. Выберите новый номер."}
+        retired.update(set(seat_positions(current)).difference(pcs))
+        layout = {**current, "rows": rows, "retired": sorted(retired)}
+        try:
+            save_config_values({"layout": layout})
+        except OSError:
+            return 500, {"error": "Не удалось сохранить схему в config.json."}
+        return 200, {"ok": True}
+
+
 KEY = load_key()
 PAIR_LABEL = {p["id"]: f'{p["name"]} ({p["shift"]} смена)' for p in CONFIG["schedule"]["pairs"]}
 
@@ -178,6 +222,7 @@ def init_db():
                 digest TEXT PRIMARY KEY,
                 registration_id INTEGER NOT NULL REFERENCES registrations(id)
             );
+            CREATE TABLE IF NOT EXISTS release_notifications (digest TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
             CREATE TABLE IF NOT EXISTS manual_busy (pc INTEGER PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS teacher_sessions (token TEXT PRIMARY KEY);
@@ -216,19 +261,36 @@ def base_url():
 
 def public_config():
     """То, что видит телефон студента: рассадка, звонки, канал и ОТКРЫТЫЙ ключ."""
-    return {"room": CONFIG["room"], "schedule": CONFIG["schedule"], "seats": SEAT_POS,
+    return {"room": CONFIG["room"], "room_id": CONFIG["room_id"],
+            "schedule": CONFIG["schedule"], "seats": seat_positions(CONFIG["layout"]),
             "relay": CONFIG["relay"].rstrip("/"), "topic": CONFIG["topic"],
             "public_key": rsa_lite.public_jwk(KEY)}
 
 
+def public_config_file():
+    room_id = CONFIG["room_id"]
+    return f"rooms/{room_id}.json" if room_id else "public.json"
+
+
+def public_config_text():
+    cfg = public_config()
+    # Для отдельных кабинетов форма получает номер места из подписанного QR.
+    if cfg["room_id"]:
+        cfg.pop("seats")
+    else:
+        cfg.pop("room_id")
+    return json.dumps(cfg, ensure_ascii=False, indent=1) + "\n"
+
+
 def write_public_json():
-    """Обновляет docs/public.json для GitHub Pages. True — если файл изменился."""
-    text = json.dumps(public_config(), ensure_ascii=False, indent=1) + "\n"
-    old = open(PUBLIC_JSON, encoding="utf-8").read() if os.path.exists(PUBLIC_JSON) else ""
+    """Записывает файл текущего кабинета для GitHub Pages."""
+    target = os.path.join(DOCS_DIR, public_config_file())
+    text = public_config_text()
+    old = open(target, encoding="utf-8").read() if os.path.exists(target) else ""
     if old == text:
         return False
-    os.makedirs(DOCS_DIR, exist_ok=True)
-    with open(PUBLIC_JSON, "w", encoding="utf-8", newline="\n") as f:
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     return True
 
@@ -277,7 +339,7 @@ def save_registration(data, ts, relay_id=None, *, by_teacher=False):
     errors = []
     if token is not None and digest is None:
         errors.append("Обновите форму регистрации")
-    if pc not in SEAT_POS:
+    if not 1 <= pc <= 9999:
         errors.append("Не выбрано рабочее место")
     elif not by_teacher:
         signature = data.get("seat_sig")
@@ -299,6 +361,8 @@ def save_registration(data, ts, relay_id=None, *, by_teacher=False):
         return "; ".join(errors)
 
     with DB_LOCK, db() as conn:
+        if pc not in seat_positions(CONFIG["layout"]):
+            return "Такого рабочего места больше нет в схеме кабинета."
         date, active_pair = sync_manual_marks(conn)
         expires_at = None
         if by_teacher:
@@ -350,6 +414,54 @@ def save_departure(data, ts):
                 "resolved_at=CASE WHEN ?='problem' THEN NULL ELSE resolved_at END "
                 "WHERE id=?", (ts, state, comment, state, row["id"]))
     return ""
+
+
+def teacher_released(token):
+    digest = departure_digest(token)
+    if digest is None:
+        return False
+    with db() as conn:
+        row = conn.execute(
+            "SELECT r.leave_state FROM registrations r JOIN departure_keys k "
+            "ON k.registration_id=r.id WHERE k.digest=?", (digest,)).fetchone()
+    return bool(row and row["leave_state"] == "teacher")
+
+
+def release_by_teacher(conn, registration_id):
+    result = conn.execute(
+        "UPDATE registrations SET left_at=?, leave_state='teacher' "
+        "WHERE id=? AND left_at IS NULL AND cancelled_at IS NULL",
+        (now(), registration_id))
+    if result.rowcount:
+        conn.execute(
+            "INSERT OR IGNORE INTO release_notifications(digest) "
+            "SELECT k.digest FROM departure_keys k JOIN registrations r ON r.id=k.registration_id "
+            "WHERE r.id=? AND r.relay_id IS NOT NULL", (registration_id,))
+
+
+def send_release_notifications():
+    with db() as conn:
+        pending = conn.execute("SELECT digest FROM release_notifications ORDER BY rowid LIMIT 20").fetchall()
+    for row in pending:
+        digest = row["digest"]
+        # Этот канал привязан к одной регистрации. В сообщении нет персональных данных.
+        url = f"{CONFIG['relay'].rstrip('/')}/pcmon-left-{digest[:48]}"
+        request = urllib.request.Request(url, data=b"teacher-released",
+                                         headers={"User-Agent": "pc-monitor"}, method="POST")
+        with urllib.request.urlopen(request, timeout=10):
+            pass
+        with DB_LOCK, db() as conn:
+            conn.execute("DELETE FROM release_notifications WHERE digest=?", (digest,))
+
+
+def release_notification_loop():
+    while True:
+        try:
+            send_release_notifications()
+        except (OSError, sqlite3.Error) as error:
+            print(f"[онлайн] не удалось передать отметку об уходе: {error}")
+            time.sleep(25)
+        time.sleep(3)
 
 
 RELAY_STATUS = {"ok": False, "since": None, "error": "ещё не подключено", "received": 0,
@@ -472,12 +584,15 @@ def history(date_str):
               "time": ", ".join("–".join(t) for t in day[p["id"]]), "count": counts.pop(p["id"], 0)}
              for p in CONFIG["schedule"]["pairs"] if p["id"] in day]
     pairs += [{"id": k, "label": pair_label(k), "time": "", "count": n} for k, n in counts.items()]
+    layout = CONFIG["layout"]
+    positions = seat_positions(layout)
     return {"date": d, "pairs": pairs, "regs": regs, "days": days,
-            "seats": [{"pc": n, **SEAT_POS[n]} for n in SEATS], "layout": CONFIG["layout"]}
+            "seats": [{"pc": n, **positions[n]} for n in sorted(positions)], "layout": layout}
 
 
 def board_state():
     with DB_LOCK, db() as conn:
+        layout = CONFIG["layout"]
         date, pair = sync_manual_marks(conn)
         regs = conn.execute(
             "SELECT * FROM registrations WHERE substr(ts, 1, 10) = ? AND pair = ? "
@@ -489,8 +604,9 @@ def board_state():
         ).fetchall()
         manual = {r["pc"] for r in conn.execute("SELECT pc FROM manual_busy")}
 
-    seats = {n: {"pc": n, **SEAT_POS[n], "regs": [], "problems": [], "manual": n in manual}
-             for n in SEATS}
+    positions = seat_positions(layout)
+    seats = {n: {"pc": n, **positions[n], "regs": [], "problems": [], "manual": n in manual}
+             for n in sorted(positions)}
     regs = [{**r, "pair_label": pair_label(r["pair"])} for r in map(dict, regs)]
     open_problems = [{**r, "pair_label": pair_label(r["pair"])} for r in map(dict, open_problems)]
     for r in regs:
@@ -505,8 +621,9 @@ def board_state():
         "active_pair_label": pair_label(pair) if pair else "",
         "seats": list(seats.values()),
         "problems": open_problems,
-        "layout": CONFIG["layout"],
+        "layout": layout,
         "room": CONFIG["room"],
+        "room_id": CONFIG["room_id"],
         "server_time": now(),
         "relay": RELAY_STATUS,
     }
@@ -566,10 +683,12 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path.rstrip("/") or "/"
 
         if path in ("/", "/form"):
-            with open(os.path.join(DOCS_DIR, "index.html"), encoding="utf-8") as f:
+            with open(FORM_PATH, encoding="utf-8") as f:
                 return self.send(200, f.read(), "text/html; charset=utf-8")
-        if path == "/public.json":  # локальный режим: форма отправляет напрямую
+        if path == "/public.json" or path == "/" + public_config_file():
             return self.send(200, {**public_config(), "local": True})
+        if path.startswith("/rooms/"):
+            return self.send(404, {"error": "Кабинет не найден"})
         if path == "/login":
             return self.page("login.html")
 
@@ -586,9 +705,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             return self.send(200, board_state())
         if path == "/api/qrinfo":
+            positions = seat_positions(CONFIG["layout"])
             return self.send(200, {"form_url": form_url(), "local_url": base_url() + "/form",
-                                   "signatures": {pc: seat_signature(pc) for pc in SEATS},
-                                   "seats": SEAT_POS, "room": CONFIG["room"]})
+                                   "signatures": {pc: seat_signature(pc) for pc in positions},
+                                   "seats": positions, "room": CONFIG["room"], "room_id": CONFIG["room_id"]})
+        if path == "/api/room-config":
+            return self.send(200, public_config_text(), "application/json; charset=utf-8",
+                             {"Content-Disposition": f'attachment; filename="{os.path.basename(public_config_file())}"'})
         if path == "/api/history":
             return self.send(200, history(parse_qs(url.query).get("date", [""])[0]))
         if path == "/export.csv":
@@ -646,9 +769,26 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/leave":
             err = save_departure(data, now())
             return self.send(400, {"error": err}) if err else self.send(200, {"ok": True})
+        if path == "/api/leave/status":
+            return self.send(200, {"released": teacher_released(data.get("leave_token"))})
 
         if not self.is_teacher():
             return self.send(401, {"error": "auth"})
+
+        if path == "/api/layout":
+            status, result = save_layout(data.get("rows"), data.get("expected"))
+            return self.send(status, result)
+        if path == "/api/room":
+            value = data.get("name")
+            name = " ".join(value.split()) if isinstance(value, str) else ""
+            if not 1 <= len(name) <= 80:
+                return self.send(400, {"error": "Название кабинета должно содержать от 1 до 80 символов."})
+            try:
+                with DB_LOCK:
+                    save_config_values({"room": name})
+            except OSError:
+                return self.send(500, {"error": "Не удалось сохранить название кабинета."})
+            return self.send(200, {"ok": True})
 
         if path == "/api/teacher/register":
             err = save_registration(data, now(), by_teacher=True)
@@ -664,9 +804,7 @@ class Handler(BaseHTTPRequestHandler):
                              "AND (state='problem' OR leave_state='problem') "
                              "AND resolved_at IS NULL", (now(), int(data.get("pc", 0))))
             elif path == "/api/release":
-                conn.execute("UPDATE registrations SET left_at=?, leave_state='teacher' "
-                             "WHERE id=? AND left_at IS NULL AND cancelled_at IS NULL",
-                             (now(), int(data.get("id", 0))))
+                release_by_teacher(conn, int(data.get("id", 0)))
             elif path == "/api/cancel":  # отменить одну регистрацию
                 conn.execute("UPDATE registrations SET cancelled_at=? WHERE id=? AND cancelled_at IS NULL",
                              (now(), int(data.get("id", 0))))
@@ -695,7 +833,7 @@ def check_online_form():
     """Сверяет опубликованную онлайн-форму с ключом и каналом этого компьютера."""
     if not CONFIG["public_form_url"]:
         return
-    url = CONFIG["public_form_url"].rstrip("/") + "/public.json"
+    url = CONFIG["public_form_url"].rstrip("/") + "/" + public_config_file()
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "pc-monitor", "Cache-Control": "no-cache"})
         with urllib.request.urlopen(req, timeout=15) as resp:
@@ -710,10 +848,10 @@ def check_online_form():
         print("  ОНЛАЙН-ФОРМА НАСТРОЕНА НА ДРУГОЙ КОМПЬЮТЕР — анкеты сюда НЕ придут.")
         print("  Скопируйте в эту папку teacher_key.json и config.json с компьютера,")
         print("  где форма настраивалась, и перезапустите сервер. Либо загрузите")
-        print("  docs/public.json из этой папки на GitHub (в папку docs репозитория).")
+        print(f"  docs/{public_config_file()} из этой папки на GitHub (с тем же путём).")
         print("!" * 60 + "\n")
-    elif online.get("schedule") != mine["schedule"] or online.get("seats") != json.loads(json.dumps(mine["seats"])):
-        RELAY_STATUS["form_check"] = "рассадка или звонки на этом компьютере отличаются от онлайн-формы"
+    elif online.get("schedule") != mine["schedule"]:
+        RELAY_STATUS["form_check"] = "звонки на этом компьютере отличаются от онлайн-формы"
 
 
 def start_server():
@@ -734,6 +872,7 @@ def main():
     init_db()
     changed = write_public_json()
     threading.Thread(target=relay_loop, daemon=True).start()
+    threading.Thread(target=release_notification_loop, daemon=True).start()
     srv = start_server()
     port = srv.server_address[1]
     teacher = f"http://localhost:{port}/teacher"
@@ -746,7 +885,7 @@ def main():
     print("  Не закрывайте это окно, пока идут занятия. Остановить: Ctrl+C")
     print("=" * 60)
     if changed:
-        print("  (обновлён docs/public.json)")
+        print(f"  (обновлён docs/{public_config_file()})")
     check_online_form()
     if not os.environ.get("PCMON_NO_BROWSER"):
         try:

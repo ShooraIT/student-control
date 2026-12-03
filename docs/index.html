@@ -105,6 +105,7 @@ window.addEventListener("hashchange", () => location.reload());
 const visitKey = "pc-monitor:visit:" + location.hash;
 let visit = null;
 let registrationToken = null;
+let stopReleaseWatch = () => {};
 const store = { get(k){ try { return localStorage.getItem(k) || ""; } catch(e){ return ""; } },
                 set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
 
@@ -129,14 +130,24 @@ function currentPair(pairs) {
 // public.json: рассадка, звонки, канал ретранслятора и ОТКРЫТЫЙ ключ преподавателя.
 // На компьютере преподавателя сервер добавляет "local": true — тогда отправка идёт напрямую.
 let cfg = null;
-fetch("public.json", { cache: "no-store" }).then(r => r.json()).then(c => {
+const roomId = params.get("room") || "";
+const configFile = roomId && /^[a-f0-9]{16}$/.test(roomId) ? `rooms/${roomId}.json` : "public.json";
+Promise.resolve().then(() => {
+  if (roomId && configFile === "public.json") throw new Error("Некорректный код кабинета.");
+  return fetch(configFile, { cache: "no-store" });
+}).then(r => {
+  if (!r.ok) throw new Error(roomId ? "Онлайн-форма этого кабинета ещё не подключена. Обратитесь к преподавателю." : "Не удалось загрузить форму.");
+  return r.json();
+}).then(c => {
+  if (roomId && c.room_id !== roomId) throw new Error("Настройки кабинета не совпадают с QR-кодом.");
   cfg = c;
   $("room").textContent = cfg.room;
   const pc = Number(params.get("pc"));
-  const pos = cfg.seats[pc];
-  if (pos && /^[0-9a-f]{64}$/.test(params.get("sig") || "")) {
+  const pos = cfg.seats?.[pc];
+  if (Number.isInteger(pc) && pc >= 1 && pc <= 9999 &&
+      (!cfg.local || pos) && /^[0-9a-f]{64}$/.test(params.get("sig") || "")) {
     $("seatBox").hidden = false;
-    $("seatBox").innerHTML = `<small>Рабочее место · ряд ${pos.row}, ${pos.place}-е от преподавателя</small>№ ${pc}`;
+    $("seatBox").innerHTML = `<small>Рабочее место${cfg.local ? ` · ряд ${pos.row}, ${pos.place}-е от преподавателя` : ""}</small>№ ${pc}`;
     $("pc").value = pc;
   } else {
     $("err").textContent = "Отсканируйте новый QR-код на своём рабочем месте.";
@@ -150,7 +161,12 @@ fetch("public.json", { cache: "no-store" }).then(r => r.json()).then(c => {
     `</optgroup>`).join("");
   $("pair").value = currentPair(pairs);
   if (visit && $("pc").value) showVisit();
-}).catch(() => { $("err").textContent = "Не удалось загрузить форму, обновите страницу"; $("err").hidden = false; });
+}).catch(error => {
+  $("err").textContent = error.message === "Failed to fetch" || error instanceof SyntaxError
+    ? "Не удалось загрузить форму. Проверьте интернет и обновите страницу." : error.message;
+  $("err").hidden = false;
+  $("send").disabled = true;
+});
 
 // Шифрование анкеты открытым ключом преподавателя (RSA-OAEP, SHA-256), блоками по 190 байт.
 // Расшифровать может только программа на компьютере преподавателя.
@@ -183,6 +199,57 @@ function showVisit() {
   $("doneCard").hidden = false;
   $("doneCard").querySelector("h1").textContent = cfg.local ? "Вы зарегистрированы" : "Анкета отправлена";
   $("doneText").textContent = visit.label;
+  watchTeacherRelease(visit);
+}
+
+function finishVisit(title) {
+  stopReleaseWatch();
+  try { sessionStorage.removeItem(visitKey); } catch (e) {}
+  visit = null;
+  $("showLeave").hidden = true;
+  $("leaveForm").hidden = true;
+  $("leaveHint").hidden = true;
+  $("doneCard").querySelector("h1").textContent = title;
+}
+
+async function watchTeacherRelease(currentVisit) {
+  stopReleaseWatch();
+  const onRelease = () => {
+    if (visit === currentVisit) finishVisit("Преподаватель отметил уход");
+  };
+  if (cfg.local) {
+    const check = async () => {
+      try {
+        const response = await fetch("/api/leave/status", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ leave_token: currentVisit.token })
+        });
+        if (response.ok && (await response.json()).released) onRelease();
+      } catch {
+        // Если сервер недоступен, следующая проверка выполнится автоматически.
+      }
+    };
+    const timer = setInterval(check, 3000);
+    stopReleaseWatch = () => clearInterval(timer);
+    check();
+    return;
+  }
+  try {
+    const bytes = new TextEncoder().encode(currentVisit.token);
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    if (visit !== currentVisit) return;
+    const prefix = Array.from(new Uint8Array(hash).slice(0, 24),
+      byte => byte.toString(16).padStart(2, "0")).join("");
+    const stream = new EventSource(`${cfg.relay}/pcmon-left-${prefix}/sse?since=12h`);
+    stream.onmessage = event => {
+      try {
+        if (JSON.parse(event.data).message === "teacher-released") onRelease();
+      } catch {}
+    };
+    stopReleaseWatch = () => stream.close();
+  } catch {
+    // Сама отправка отметки студентом доступна и без канала уведомлений.
+  }
 }
 
 try {
@@ -204,6 +271,7 @@ $("leaveState").onchange = () => {
 $("leaveForm").addEventListener("submit", async e => {
   e.preventDefault();
   if (!visit || !cfg) return;
+  const currentVisit = visit;
   const state = $("leaveState").value;
   const comment = state === "problem" ? $("leaveComment").value.trim() : "";
   if (state === "problem" && !comment) {
@@ -216,12 +284,9 @@ $("leaveForm").addEventListener("submit", async e => {
   const payload = { action: "leave", leave_token: visit.token, state, comment };
   try {
     await (cfg.local ? sendLocal(payload, "/api/leave") : sendOnline(payload));
-    try { sessionStorage.removeItem(visitKey); } catch (e) {}
-    visit = null;
-    $("leaveForm").hidden = true;
-    $("leaveHint").hidden = true;
-    $("doneCard").querySelector("h1").textContent = cfg.local ? "Место освобождено" : "Отметка об уходе отправлена";
+    if (visit === currentVisit) finishVisit(cfg.local ? "Место освобождено" : "Отметка об уходе отправлена");
   } catch (ex) {
+    if (visit !== currentVisit) return;
     $("leaveError").textContent = ex.message === "Failed to fetch" ? "Проверьте связь и повторите отправку." : ex.message;
     $("leaveError").hidden = false;
   } finally { $("sendLeave").disabled = false; }
