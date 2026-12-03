@@ -24,6 +24,7 @@
     .bar, .card .u { display:none; }
     body { padding:0; background:#fff; }
     #cards { grid-template-columns:repeat(4, 1fr); }
+    #cards.inline-qr { grid-template-columns:repeat(3, 1fr); }
   }
 </style>
 </head>
@@ -42,12 +43,19 @@ let info;
 function draw() {
   const base = $("base").value.trim();
   $("cards").innerHTML = "";
+  const inline = info.inline_room;
+  $("cards").classList.toggle("inline-qr", Boolean(inline));
   const seats = Object.entries(info.seats).sort((a, b) => a[0] - b[0]);
   for (const [i, p] of seats) {
     const link = new URL(base, location.href);
     link.searchParams.delete("pc");
     const params = new URLSearchParams({ pc: i, sig: info.signatures[i] });
-    if (info.room_id) params.set("room", info.room_id);
+    if (inline) {
+      params.set("t", inline.topic);
+      params.set("k", inline.key);
+    } else if (info.room_id) {
+      params.set("room", info.room_id);
+    }
     link.hash = params;
     const url = link.href;
     const c = document.createElement("a");  // по карточке можно кликнуть и проверить форму
@@ -56,7 +64,8 @@ function draw() {
     c.querySelector(".room-name").textContent = info.room;
     c.querySelector(".u").textContent = url;
     $("cards").appendChild(c);
-    if (window.QRCode) new QRCode(c.querySelector(".q"), { text: url, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });
+    const size = inline ? 190 : 150;
+    if (window.QRCode) new QRCode(c.querySelector(".q"), { text: url, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
     else c.querySelector(".q").textContent = "(нет интернета для генерации QR — используйте ссылку ниже)";
   }
 }

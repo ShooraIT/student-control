@@ -337,7 +337,7 @@
     <form id="roomSettings" class="layout-tools">
       <label>Название кабинета <input id="roomName" maxlength="80" required></label>
       <button class="btn" type="submit">Сохранить название</button>
-      <a class="btn" href="/api/room-config">Скачать настройки онлайн-формы</a>
+      <a class="btn" id="publicRoomDownload" href="/api/room-config">Скачать настройки онлайн-формы</a>
     </form>
     <p id="roomSettingsStatus" role="status"></p>
     <p>Перетащите место в нужный ряд или выберите место и укажите его новую позицию. Порядок в ряду идёт от стола преподавателя.</p>
@@ -640,7 +640,8 @@ function resetLayout() {
   layoutDraft = layoutBase.map(row => row.slice());
   selectedPlace = null;
   $("roomName").value = state.room;
-  $("roomSettingsStatus").textContent = state.room_id
+  $("publicRoomDownload").hidden = state.standalone_qr;
+  $("roomSettingsStatus").textContent = state.standalone_qr ? "Кабинет готов. Откройте «QR-коды» для печати." : state.room_id
     ? `Файл онлайн-формы для GitHub Pages: docs/rooms/${state.room_id}.json`
     : "Этот кабинет использует основной файл онлайн-формы: docs/public.json.";
   $("layoutStatus").textContent = "";
@@ -766,7 +767,8 @@ $("roomSettings").onsubmit = async event => {
     if (response.status === 401) { location.href = "/login"; return; }
     if (!response.ok) throw new Error((await response.json()).error || "Название не сохранено.");
     await load();
-    $("roomSettingsStatus").textContent = "Название сохранено. Для обновления названия в студенческой форме скачайте и опубликуйте настройки.";
+    $("roomSettingsStatus").textContent = state.standalone_qr ? "Название сохранено. Оно появится на карточках QR." :
+      "Название сохранено. Для обновления названия в студенческой форме скачайте и опубликуйте настройки.";
   } catch (error) {
     $("roomSettingsStatus").textContent = error.message;
   } finally { button.disabled = false; }

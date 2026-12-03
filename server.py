@@ -31,13 +31,19 @@ from urllib.parse import parse_qs, quote, urlparse
 import rsa_lite
 
 RESOURCE_DIR = os.path.dirname(os.path.abspath(__file__))
-BASE_DIR = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else RESOURCE_DIR
+FROZEN = getattr(sys, "frozen", False)
+EXE_DIR = os.path.dirname(sys.executable)
+USE_PROFILE = FROZEN and not os.path.exists(os.path.join(EXE_DIR, "config.json"))
+BASE_DIR = (os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "PC-Monitor")
+            if USE_PROFILE else EXE_DIR if FROZEN else RESOURCE_DIR)
+os.makedirs(BASE_DIR, exist_ok=True)
 STATIC_DIR = os.path.join(RESOURCE_DIR, "static")
 FORM_PATH = os.path.join(RESOURCE_DIR, "docs", "index.html")
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 DB_PATH = os.path.join(BASE_DIR, "data.db")
 KEY_PATH = os.path.join(BASE_DIR, "teacher_key.json")
 DOCS_DIR = os.path.join(BASE_DIR, "docs")
+LAUNCH_TICKET = None
 
 DEFAULT_CONFIG = {
     "seat_signing_key": "",
@@ -60,6 +66,7 @@ DEFAULT_CONFIG = {
     "teacher_password": "teacher",
     "room": "Аудитория",
     "room_id": "",  # пустой идентификатор сохраняет адреса исходного кабинета
+    "standalone_qr": False,
     # Расписание звонков колледжа (с 02.11.2026). Пара — это id; у пары может быть
     # несколько частей (между ними обед). "mon" — понедельник, "tue_sat" — вторник–суббота.
     "schedule": {
@@ -114,6 +121,9 @@ def load_config():
     changed = set(stored) != set(DEFAULT_CONFIG)
     if not os.path.exists(CONFIG_PATH):
         cfg["room_id"] = secrets.token_hex(8)
+        if USE_PROFILE:
+            cfg["standalone_qr"] = True
+            cfg["teacher_password"] = secrets.token_urlsafe(12)
     if cfg["room_id"] and (not isinstance(cfg["room_id"], str) or not re.fullmatch(r"[a-f0-9]{16}", cfg["room_id"])):
         raise ValueError("room_id должен быть пустым или содержать 16 шестнадцатеричных символов")
     if not cfg["seat_signing_key"]:
@@ -270,6 +280,15 @@ def public_config():
 def public_config_file():
     room_id = CONFIG["room_id"]
     return f"rooms/{room_id}.json" if room_id else "public.json"
+
+
+def inline_room():
+    if (not CONFIG["standalone_qr"] or not CONFIG["public_form_url"]
+            or CONFIG["relay"].rstrip("/") != DEFAULT_CONFIG["relay"]
+            or CONFIG["schedule"] != DEFAULT_CONFIG["schedule"]):
+        return None
+    key = rsa_lite.public_jwk(KEY)
+    return {"key": key["n"], "topic": CONFIG["topic"]} if key["e"] == "AQAB" else None
 
 
 def public_config_text():
@@ -624,6 +643,7 @@ def board_state():
         "layout": layout,
         "room": CONFIG["room"],
         "room_id": CONFIG["room_id"],
+        "standalone_qr": inline_room() is not None,
         "server_time": now(),
         "relay": RELAY_STATUS,
     }
@@ -670,6 +690,15 @@ class Handler(BaseHTTPRequestHandler):
             return conn.execute("SELECT 1 FROM teacher_sessions WHERE token=?",
                                 (c["t"].value,)).fetchone() is not None
 
+    def teacher_session(self, to):
+        token = secrets.token_urlsafe(24)
+        with DB_LOCK, db() as conn:
+            conn.execute("INSERT INTO teacher_sessions(token) VALUES (?)", (token,))
+        return self.redirect(to, {
+            "Set-Cookie": f"t={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000",
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        })
+
     def read_body(self):
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(min(length, 100_000)).decode("utf-8")
@@ -679,8 +708,20 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- GET ----------
     def do_GET(self):
+        global LAUNCH_TICKET
         url = urlparse(self.path)
         path = url.path.rstrip("/") or "/"
+        if path == "/launch":
+            supplied = parse_qs(url.query).get("ticket", [""])[0]
+            with DB_LOCK:
+                authorized = bool(
+                    self.client_address[0] == "127.0.0.1"
+                    and LAUNCH_TICKET and supplied.isascii()
+                    and secrets.compare_digest(supplied, LAUNCH_TICKET)
+                )
+                if authorized:
+                    LAUNCH_TICKET = None
+            return self.teacher_session("/teacher") if authorized else self.redirect("/teacher")
 
         if path in ("/", "/form"):
             with open(FORM_PATH, encoding="utf-8") as f:
@@ -708,7 +749,8 @@ class Handler(BaseHTTPRequestHandler):
             positions = seat_positions(CONFIG["layout"])
             return self.send(200, {"form_url": form_url(), "local_url": base_url() + "/form",
                                    "signatures": {pc: seat_signature(pc) for pc in positions},
-                                   "seats": positions, "room": CONFIG["room"], "room_id": CONFIG["room_id"]})
+                                   "seats": positions, "room": CONFIG["room"], "room_id": CONFIG["room_id"],
+                                   "inline_room": inline_room()})
         if path == "/api/room-config":
             return self.send(200, public_config_text(), "application/json; charset=utf-8",
                              {"Content-Disposition": f'attachment; filename="{os.path.basename(public_config_file())}"'})
@@ -756,11 +798,7 @@ class Handler(BaseHTTPRequestHandler):
             nxt = data.get("next") if data.get("next") in ("/teacher", "/qr") else "/teacher"
             if secrets.compare_digest(str(data.get("password", "")),
                                       str(CONFIG["teacher_password"])):
-                token = secrets.token_urlsafe(24)
-                with DB_LOCK, db() as conn:  # вход сохраняется и после перезапуска сервера
-                    conn.execute("INSERT INTO teacher_sessions(token) VALUES (?)", (token,))
-                return self.redirect(nxt, {
-                    "Set-Cookie": f"t={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"})
+                return self.teacher_session(nxt)
             return self.redirect("/login?error=1&next=" + quote(nxt))
 
         if path == "/api/register":
@@ -869,8 +907,10 @@ def start_server():
 
 
 def main():
+    global LAUNCH_TICKET
     init_db()
-    changed = write_public_json()
+    standalone = inline_room() is not None
+    changed = not standalone and write_public_json()
     threading.Thread(target=relay_loop, daemon=True).start()
     threading.Thread(target=release_notification_loop, daemon=True).start()
     srv = start_server()
@@ -886,11 +926,16 @@ def main():
     print("=" * 60)
     if changed:
         print(f"  (обновлён docs/{public_config_file()})")
-    check_online_form()
+    if not standalone:
+        check_online_form()
     if not os.environ.get("PCMON_NO_BROWSER"):
         try:
             import webbrowser
-            webbrowser.open(teacher)
+            if USE_PROFILE:
+                LAUNCH_TICKET = secrets.token_urlsafe(32)
+                webbrowser.open(f"http://localhost:{port}/launch?ticket={LAUNCH_TICKET}")
+            else:
+                webbrowser.open(teacher)
         except Exception:
             pass
     try:
