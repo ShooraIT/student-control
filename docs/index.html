@@ -131,8 +131,13 @@ function currentPair(pairs) {
 // На компьютере преподавателя сервер добавляет "local": true — тогда отправка идёт напрямую.
 let cfg = null;
 const roomId = params.get("room") || "";
+const inlineTopic = params.get("t");
+const inlineKey = params.get("k");
+const inlineRoom = inlineTopic !== null || inlineKey !== null;
 const configFile = roomId && /^[a-f0-9]{16}$/.test(roomId) ? `rooms/${roomId}.json` : "public.json";
 Promise.resolve().then(() => {
+  if (inlineRoom && (roomId || !/^pcmon-[A-Za-z0-9_-]{18,58}$/.test(inlineTopic || "") ||
+      !/^[A-Za-z0-9_-]{342}$/.test(inlineKey || ""))) throw new Error("Некорректный QR-код кабинета.");
   if (roomId && configFile === "public.json") throw new Error("Некорректный код кабинета.");
   return fetch(configFile, { cache: "no-store" });
 }).then(r => {
@@ -140,6 +145,15 @@ Promise.resolve().then(() => {
   return r.json();
 }).then(c => {
   if (roomId && c.room_id !== roomId) throw new Error("Настройки кабинета не совпадают с QR-кодом.");
+  if (inlineRoom && !c.local) {
+    c = {
+      room: "Регистрация в кабинете",
+      schedule: c.schedule,
+      relay: "https://ntfy.sh",
+      topic: inlineTopic,
+      public_key: { kty:"RSA", alg:"RSA-OAEP-256", ext:true, key_ops:["encrypt"], n:inlineKey, e:"AQAB" }
+    };
+  }
   cfg = c;
   $("room").textContent = cfg.room;
   const pc = Number(params.get("pc"));

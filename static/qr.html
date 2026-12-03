@@ -17,11 +17,15 @@
   .card .t { font-size:12px; color:#66564e; margin-bottom:6px; }
   .card .q { display:flex; justify-content:center; }
   .card .u { font-size:10px; color:#66564e; margin-top:6px; word-break:break-all; }
-  @media print { .bar { display:none; } body { padding:0; } #cards { grid-template-columns:repeat(4, 1fr); } }
 
   .card { background:#fff; border-top:3px solid #e87a55; }
   :focus-visible { outline:2px solid #a23c29; outline-offset:3px; }
-  @media print { body { background:#fff; } }
+  @media print {
+    .bar, .card .u { display:none; }
+    body { padding:0; background:#fff; }
+    #cards { grid-template-columns:repeat(4, 1fr); }
+    #cards.inline-qr { grid-template-columns:repeat(3, 1fr); }
+  }
 </style>
 </head>
 <body>
@@ -39,18 +43,29 @@ let info;
 function draw() {
   const base = $("base").value.trim();
   $("cards").innerHTML = "";
+  const inline = info.inline_room;
+  $("cards").classList.toggle("inline-qr", Boolean(inline));
   const seats = Object.entries(info.seats).sort((a, b) => a[0] - b[0]);
   for (const [i, p] of seats) {
     const link = new URL(base, location.href);
     link.searchParams.delete("pc");
-    link.hash = new URLSearchParams({ pc: i, sig: info.signatures[i] });
+    const params = new URLSearchParams({ pc: i, sig: info.signatures[i] });
+    if (inline) {
+      params.set("t", inline.topic);
+      params.set("k", inline.key);
+    } else if (info.room_id) {
+      params.set("room", info.room_id);
+    }
+    link.hash = params;
     const url = link.href;
     const c = document.createElement("a");  // по карточке можно кликнуть и проверить форму
     c.className = "card"; c.href = url; c.target = "_blank"; c.title = "Открыть форму этого места";
-    c.innerHTML = `<div class="n">№ ${i}</div><div class="t">Ряд ${p.row}, место ${p.place}<br>Отсканируйте и зарегистрируйтесь</div><div class="q"></div><div class="u"></div>`;
+    c.innerHTML = `<div class="room-name"></div><div class="n">№ ${i}</div><div class="t">Ряд ${p.row}, место ${p.place}<br>Отсканируйте и зарегистрируйтесь</div><div class="q"></div><div class="u"></div>`;
+    c.querySelector(".room-name").textContent = info.room;
     c.querySelector(".u").textContent = url;
     $("cards").appendChild(c);
-    if (window.QRCode) new QRCode(c.querySelector(".q"), { text: url, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });
+    const size = inline ? 190 : 150;
+    if (window.QRCode) new QRCode(c.querySelector(".q"), { text: url, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
     else c.querySelector(".q").textContent = "(нет интернета для генерации QR — используйте ссылку ниже)";
   }
 }
